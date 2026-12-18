@@ -1,0 +1,9 @@
+{
+  "appId": "com.andres.tareasalakazam",
+  "appName": "Tareas Alakazam",
+  "webDir": "www",
+  "backgroundColor": "#17120A",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  }
+}
