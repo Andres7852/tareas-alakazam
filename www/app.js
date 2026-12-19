@@ -2,8 +2,7 @@
   var K = 'tareas-v1', MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'], COLORES = ['#4C8DFF','#F2C230','#5FD39A','#F0525A','#C08BFF','#FF9F4A'];
   var TONOS = { 'default': 'Predeterminado del celular', suave: 'Suave', campana: 'Campana', fantasma: 'Fantasma' };
-  var DIF = { alta: 7, media: 3, baja: 1 }, PARCIAL = 3;
-  var $ = function (id) { return document.getElementById(id); };
+    var $ = function (id) { return document.getElementById(id); };
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function ymd(d) { return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()); }
   function hoy() { return ymd(new Date()); }
@@ -15,10 +14,10 @@
   function cargar() {
     var d = null; try { d = JSON.parse(localStorage.getItem(K)); } catch (e) {}
     d = d && d.tareas ? d : { tareas: [] };
-    d.clases = d.clases || []; d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default';
+    d.clases = d.clases || []; d.dias = Object.assign({ alta: 7, media: 3, baja: 1, parcial: 3 }, d.dias || {}); d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default';
     return d;
   }
-  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve();
+  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null;
   function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
   function cambio() { guardar(); pintar(); programar(); }
   function materias() { var u = {}; S.clases.forEach(function (c) { u[c.materia] = 1; }); return Object.keys(u).sort(); }
@@ -33,7 +32,8 @@
   /* ---------- Vistas ---------- */
   function vTareas() {
     var pend = S.tareas.filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
-    var h = '<div class="hero"><img src="s/65.gif" alt="Alakazam"><div><small>Pendientes</small><div class="big">' + pend.length + '</div><small>' + (pend.length ? 'Lo próximo: ' + esc(pend[0].titulo) + ' (' + cuando(pend[0]).toLowerCase() + ')' : 'Estás al día.') + '</small></div></div>';
+    var n = pend.length, e = n <= 3 ? [65, 'Alakazam', n ? 'Todo bajo control.' : 'Estás al día.'] : n <= 7 ? [64, 'Kadabra', 'Se te están acumulando.'] : [63, 'Abra', 'Hay muchas pendientes: ¡a ponerse al día!'];
+    var h = '<div class="hero"><img src="s/' + e[0] + '.gif" alt="' + e[1] + '"><div><small>Pendientes</small><div class="big">' + n + '</div><small>' + e[2] + (n ? ' Lo próximo: ' + esc(pend[0].titulo) + ' (' + cuando(pend[0]).toLowerCase() + ').' : '') + '</small></div></div>';
     if (!pend.length) h += '<p class="vacio">Sin pendientes. Toca + para agregar un trabajo o un parcial.</p>';
     pend.forEach(function (t) {
       var d = dias(t.fecha);
@@ -65,15 +65,16 @@
       var l = S.clases.filter(function (c) { return c.dia === i; }).sort(function (a, b) { return a.ini < b.ini ? -1 : 1; });
       if (!l.length) return;
       h += '<h2 class="' + (i === hd ? 'hoyd' : '') + '">' + nombre + (i === hd ? ' · hoy' : '') + '</h2>';
-      l.forEach(function (c) { h += '<div class="mov"><div class="cl" style="border-color:' + color(c.materia) + '"><p>' + esc(c.materia) + '</p><small class="suave">' + c.ini + ' – ' + c.fin + (c.salon ? ' · ' + esc(c.salon) : '') + '</small></div><button class="x" data-delc="' + c.id + '" aria-label="Borrar">×</button></div>'; });
+      l.forEach(function (c) { h += '<div class="mov" data-edit="' + c.id + '"><div class="cl" style="border-color:' + color(c.materia) + '"><p>' + esc(c.materia) + '</p><small class="suave">' + c.ini + ' – ' + c.fin + (c.salon ? ' · ' + esc(c.salon) : '') + '</small></div><button class="x" data-delc="' + c.id + '" aria-label="Borrar">×</button></div>'; });
     });
-    h += '<h2>Agregar clase</h2><label>Materia<input id="cm" list="lm" placeholder="Cálculo"></label><datalist id="lm">' + materias().map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>';
-    h += '<label>Día<select id="cd">' + DIAS.map(function (d, i) { return '<option value="' + i + '">' + d + '</option>'; }).join('') + '</select></label><div class="grid" style="grid-template-columns:1fr 1fr"><label>Inicio<input id="ci" type="time" value="07:00"></label><label>Fin<input id="cf" type="time" value="09:00"></label></div><label>Salón (opcional)<input id="cs"></label><div class="btns"><button class="pri" id="addc">Agregar clase</button></div>';
+    var ec = S.clases.filter(function (c) { return c.id === edC; })[0] || {};
+    h += '<h2 id="fh">' + (ec.id ? 'Editar clase' : 'Agregar clase') + '</h2>' + (ec.id ? '' : '<p class="nota">Toca una clase de la lista para editarla. Si eliges una materia que ya existe, se llenan sola la hora y el salón.</p>') + '<label>Materia<input id="cm" list="lm" placeholder="Cálculo" value="' + esc(ec.materia || '') + '"></label><datalist id="lm">' + materias().map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>';
+    h += '<label>Día<select id="cd">' + DIAS.map(function (d, i) { return '<option value="' + i + '"' + (ec.dia === i ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label><div class="grid" style="grid-template-columns:1fr 1fr"><label>Inicio<input id="ci" type="time" value="' + (ec.ini || '07:00') + '"></label><label>Fin<input id="cf" type="time" value="' + (ec.fin || '09:00') + '"></label></div><label>Salón (opcional)<input id="cs" value="' + esc(ec.salon || '') + '"></label><div class="btns"><button class="pri" id="addc">' + (ec.id ? 'Guardar cambios' : 'Agregar clase') + '</button>' + (ec.id ? '<button class="sec" id="cancelc">Cancelar</button>' : '') + '</div>';
     return h;
   }
   function vAjustes() {
     var h = '<label class="chk"><input type="checkbox" id="avisos"' + (S.avisos ? ' checked' : '') + '> Activar avisos de entregas y parciales</label>';
-    h += '<p class="nota">Trabajo de dificultad alta: 7 días antes · media: 3 días · baja: 1 día. Parcial: 3 días antes. Los avisos llegan a las 8:00 a. m.</p>';
+    h += '<h2>Días de aviso antes de la fecha</h2><div class="grid" style="grid-template-columns:1fr 1fr">' + [['alta', 'Dificultad alta'], ['media', 'Dificultad media'], ['baja', 'Dificultad baja'], ['parcial', 'Parcial']].map(function (k) { return '<label>' + k[1] + '<input data-dd="' + k[0] + '" inputmode="numeric" value="' + S.dias[k[0]] + '"></label>'; }).join('') + '</div><p class="nota">Los avisos llegan a las 12:00 del día que corresponda.</p>';
     h += '<label>Tono del aviso<select id="tono">' + Object.keys(TONOS).map(function (k) { return '<option value="' + k + '"' + (S.tono === k ? ' selected' : '') + '>' + TONOS[k] + '</option>'; }).join('') + '</select></label><div class="btns"><button class="sec" id="probar">Probar aviso</button></div>';
     h += '<h2>Copia de seguridad</h2><p class="nota">Tus datos viven solo en este celular.</p><div class="btns"><button class="sec" id="copiar">Copiar copia</button><button class="sec" id="restaurar">Restaurar copia</button></div>';
     return h;
@@ -91,9 +92,9 @@
     var out = [], ahora = new Date();
     S.tareas.forEach(function (t) {
       if (t.hecha) return;
-      var n = t.tipo === 'parcial' ? PARCIAL : DIF[t.dif], p = t.fecha.split('-'), at = new Date(+p[0], +p[1] - 1, +p[2] - n, 8, 0, 0);
+      var n = t.tipo === 'parcial' ? S.dias.parcial : S.dias[t.dif], p = t.fecha.split('-'), at = new Date(+p[0], +p[1] - 1, +p[2] - n, 12, 0, 0);
       if (at <= ahora) return;
-      out.push({ at: at, t: (t.tipo === 'parcial' ? 'Parcial' : 'Entrega') + ' ' + (n === 1 ? 'mañana' : 'en ' + n + ' días') + ': ' + t.materia, b: t.titulo + ' · ' + larga(t.fecha) });
+      out.push({ at: at, t: (t.tipo === 'parcial' ? 'Parcial' : 'Entrega') + ' ' + (n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días') + ': ' + t.materia, b: t.titulo + ' · ' + larga(t.fecha) });
     });
     out.sort(function (a, b) { return a.at - b.at; });
     return out.slice(0, 60);
@@ -138,7 +139,7 @@
   }
 
   /* ---------- Eventos ---------- */
-  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.t) { tab = e.target.dataset.t; pintar(); window.scrollTo(0, 0); } });
+  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.t) { tab = e.target.dataset.t; edC = null; pintar(); window.scrollTo(0, 0); } });
   $('eng').onclick = function () { tab = 'ajustes'; pintar(); window.scrollTo(0, 0); };
   $('vista').addEventListener('click', function (e) {
     var d = e.target.dataset, i = e.target.id;
@@ -147,18 +148,31 @@
     else if (d.hecha) { S.tareas.forEach(function (t) { if (t.id === d.hecha) t.hecha = true; }); cambio(); }
     else if (d.del) { if (confirm('¿Quitar esta tarea?')) { S.tareas = S.tareas.filter(function (t) { return t.id !== d.del; }); cambio(); } }
     else if (d.delc) { if (confirm('¿Borrar esta clase?')) { S.clases = S.clases.filter(function (c) { return c.id !== d.delc; }); cambio(); } }
+    else if (i === 'cancelc') { edC = null; pintar(); }
     else if (i === 'addc') {
       var m = $('cm').value.trim(), ini = $('ci').value, fin = $('cf').value;
       if (!m || !ini || !fin) { alert('Escribe la materia y las horas de inicio y fin.'); return; }
       if (fin <= ini) { alert('La hora de fin debe ser después de la de inicio.'); return; }
-      S.clases.push({ id: id(), materia: m, dia: +$('cd').value, ini: ini, fin: fin, salon: $('cs').value.trim() }); cambio();
+      var datos = { materia: m, dia: +$('cd').value, ini: ini, fin: fin, salon: $('cs').value.trim() }, ec2 = S.clases.filter(function (c) { return c.id === edC; })[0];
+      if (ec2) {
+        var viejo = ec2.materia; Object.keys(datos).forEach(function (k) { ec2[k] = datos[k]; });
+        if (viejo !== m && !S.clases.some(function (c) { return c.materia === viejo; })) S.tareas.forEach(function (t) { if (t.materia === viejo) t.materia = m; });
+      } else { datos.id = id(); S.clases.push(datos); }
+      edC = null; cambio();
     }
     else if (i === 'probar') probar();
+    else if (e.target.closest && e.target.closest('[data-edit]')) { edC = e.target.closest('[data-edit]').dataset.edit; pintar(); $('fh').scrollIntoView(); }
     else if (i === 'copiar') { var j = JSON.stringify(S); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(function () { alert('Copia lista. Pégala en una nota o en un chat contigo mismo.'); }, function () { prompt('Copia este texto:', j); }); }
     else if (i === 'restaurar') { var t = prompt('Pega aquí tu copia de seguridad:'); if (t) { try { var o = JSON.parse(t); if (!o.tareas) throw 0; localStorage.setItem(K, t); S = cargar(); cambio(); } catch (x) { alert('Ese texto no es una copia válida.'); } } }
   });
+  $('vista').addEventListener('input', function (e) {
+    if (e.target.id !== 'cm' || edC) return;
+    var l = S.clases.filter(function (c) { return c.materia === e.target.value; });
+    if (l.length) { var c = l[l.length - 1]; $('ci').value = c.ini; $('cf').value = c.fin; $('cs').value = c.salon || ''; }
+  });
   $('vista').addEventListener('change', function (e) {
-    if (e.target.id === 'avisos') { S.avisos = e.target.checked; guardar(); programar(); }
+    if (e.target.dataset.dd) { var v = Math.round(parseFloat(String(e.target.value).replace(',', '.'))); S.dias[e.target.dataset.dd] = isNaN(v) ? 0 : Math.max(0, Math.min(60, v)); e.target.value = S.dias[e.target.dataset.dd]; guardar(); programar(); }
+    else if (e.target.id === 'avisos') { S.avisos = e.target.checked; guardar(); programar(); }
     else if (e.target.id === 'tono') { S.tono = e.target.value; guardar(); programar(); }
   });
   var hoja = $('hoja'), form = $('form');
