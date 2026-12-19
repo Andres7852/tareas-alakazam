@@ -1,8 +1,8 @@
 {
   "appId": "com.andres.tareasalakazam",
-  "appName": "Tareas Alakazam",
+  "appName": "Tareas Charizard",
   "webDir": "www",
-  "backgroundColor": "#17120A",
+  "backgroundColor": "#1A0E08",
   "plugins": {
     "CapacitorHttp": { "enabled": true }
   }
