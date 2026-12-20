@@ -2,7 +2,7 @@
   var K = 'tareas-v1', MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'], COLORES = ['#6FA8FF','#FFD24A','#6FE0A8','#FF7A80','#C9A0FF','#FFB067','#5FD6E0'];
   var TONOS = { 'default': 'Predeterminado del celular', suave: 'Suave', campana: 'Campana', fantasma: 'Fantasma' };
-  var HORAS = ['6-8','8-10','10-12','12-2','2-4','4-6','6-8','8-10'], PXH = 36, AJ = { sem: 'Semestre', cla: 'Clases', mas: 'Mascota', avi: 'Avisos', cop: 'Copia de seguridad' };
+  var HORAS = ['6-8','8-10','10-12','12-2','2-4','4-6','6-8','8-10'], PXH = 36, AJ = { sem: 'Semestre', cla: 'Clases', not: 'Notas', mas: 'Mascota', avi: 'Avisos', cop: 'Copia de seguridad' };
   var SEED = [['Ecuaciones diferenciales',2,'10:00','12:00','5-305','2'],['Ecuaciones diferenciales',4,'10:00','12:00','5-209','2'],['Análisis numérico',2,'12:00','14:00','14-203','62'],['Análisis numérico',4,'12:00','14:00','14-203','62'],['Formulación y evaluación de proyectos',1,'08:00','10:00','5-213','406'],['Formulación y evaluación de proyectos',3,'08:00','10:00','5-207','406'],['Validación y verificación de software',1,'10:00','12:00','14-207','61'],['Validación y verificación de software',3,'10:00','12:00','12-301','61'],['Desarrollo de aplicaciones móviles',0,'18:00','22:00','14-206','61'],['Redes y comunicaciones IP',3,'14:00','18:00','14-115','63'],['Libre elección: Comunicación asertiva',1,'12:00','14:00','15-305','2']];
   var $ = function (id) { return document.getElementById(id); };
   function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -18,14 +18,14 @@
     var d = null; try { d = JSON.parse(localStorage.getItem(K)); } catch (e) {}
     d = d && d.tareas ? d : { tareas: [] };
     d.clases = d.clases || []; d.dias = Object.assign({ alta: 7, media: 3, baja: 1, parcial: 3 }, d.dias || {});
-    d.umb = Object.assign({ a: 3, b: 7 }, d.umb || {}); d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default'; d.shiny = !!d.shiny; d.mega = d.mega === 'y' ? 'y' : 'x';
+    d.notas = d.notas || {}; d.nc = Object.assign({ final: 25, min: 3, max: 5 }, d.nc || {}); d.umb = Object.assign({ a: 3, b: 7 }, d.umb || {}); d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default'; d.shiny = !!d.shiny; d.mega = d.mega === 'y' ? 'y' : 'x';
     if (!d.sems || !d.sems.length) { d.sems = [{ id: 's1', nombre: 'Semestre actual' }]; d.sem = 's1'; }
     if (!d.sems.some(function (s) { return s.id === d.sem; })) d.sem = d.sems[0].id;
     d.clases.forEach(function (c) { if (!c.sem) c.sem = d.sems[0].id; });
     d.tareas.forEach(function (t) { if (!t.sem) t.sem = d.sems[0].id; });
     return d;
   }
-  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null;
+  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null;
   function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
   function cambio() { guardar(); pintar(); programar(); }
   function sem() { return S.sems.filter(function (s) { return s.id === S.sem; })[0]; }
@@ -93,11 +93,56 @@
     if (!cl.length) h += '<p class="vacio">Este semestre aún no tiene clases. Agrégalas en Ajustes › Clases (la tuerca de arriba).</p>';
     return h;
   }
+  /* ---------- Notas ---------- */
+  function nkey(m) { return S.sem + '|' + m; }
+  function comps(m) { return S.notas[nkey(m)] || []; }
+  function nnum(t) { var v = parseFloat(String(t).replace(',', '.')); return isNaN(v) ? null : v; }
+  function f2(x) { return (Math.round(x * 100) / 100).toFixed(2).replace('.', ','); }
+  function nres(m) {
+    var r = { acum: 0, reg: 0, pend: 0, F: S.nc.final }, tope = 100 - S.nc.final;
+    comps(m).forEach(function (c) { r.reg += c.peso; if (c.nota != null) r.acum += c.nota * c.peso / 100; else r.pend += c.peso; });
+    r.falta = Math.max(0, tope - r.reg); r.sinCalificar = r.pend + r.falta; r.need = (S.nc.min - r.acum) / (r.F / 100); r.tope = tope;
+    return r;
+  }
+  function veredicto(r) {
+    if (r.need <= 0) return ['¡Ya aprobaste!', 'Con lo que llevas alcanzas ' + f2(S.nc.min) + ' aunque saques 0 en el final.'];
+    if (r.need > S.nc.max) return ['No alcanza por ahora', 'Necesitarías ' + f2(r.need) + ' en el final y el máximo es ' + f2(S.nc.max) + '.' + (r.sinCalificar > 0 ? ' Pero aún faltan por calificar o registrar notas, así que puede cambiar.' : '')];
+    return [(r.sinCalificar > 0 ? 'Como máximo necesitas ' : 'Necesitas ') + f2(r.need), 'en el examen final (' + r.F + ' %) para llegar a ' + f2(S.nc.min) + '.'];
+  }
+  function vNotas() {
+    var ms = materias(), h = semLinea();
+    if (!ms.length) return h + '<p class="vacio">Primero agrega tus clases en Ajustes › Clases: de ahí salen tus materias.</p>';
+    if (nm && ms.indexOf(nm) < 0) nm = null;
+    if (!nm) {
+      h += '<p class="nota">Toca una materia para llevar sus notas y ver cuánto necesitas en el final.</p>';
+      ms.forEach(function (m) {
+        var r = nres(m), v = veredicto(r), t = comps(m).length ? 'Llevas ' + f2(r.acum) + ' · ' + (r.need <= 0 ? 'Ya aprobaste' : r.need > S.nc.max ? 'No alcanza por ahora' : 'Final: ' + (r.sinCalificar > 0 ? 'máx. ' : '') + f2(r.need)) : 'Sin notas todavía';
+        h += '<button class="menu" data-nm="' + esc(m) + '"><span>' + chip(m) + '<small style="display:block;margin-top:6px">' + t + '</small></span><i>›</i></button>';
+      });
+      return h;
+    }
+    var r = nres(nm), v = veredicto(r), L = comps(nm);
+    h += '<button class="atras" id="nback">‹ Notas</button><div class="cobro">' + chip(nm) + '<div class="nbig">' + v[0] + '</div><span class="suave">' + v[1] + '</span></div>';
+    h += '<div class="fila"><span class="suave">Llevas acumulado</span><b>' + f2(r.acum) + '</b></div><div class="fila"><span class="suave">Porcentaje registrado</span><span>' + r.reg + ' de ' + r.tope + ' %</span></div>';
+    if (r.reg > r.tope) h += '<p class="nota neg">Tus porcentajes suman más del ' + r.tope + ' %. Revisa los valores.</p>';
+    else if (r.sinCalificar > 0) h += '<p class="nota">Aún falta calificar o registrar el ' + r.sinCalificar + ' % del ' + r.tope + ' %. Lo que saques ahí baja lo que necesitas en el final.</p>';
+    h += '<h2>Notas</h2>';
+    if (!L.length) h += '<p class="vacio">Agrega tus parciales, trabajos y demás con su porcentaje.</p>';
+    L.forEach(function (c) { h += '<div class="mov" data-nedit="' + c.id + '"><div><p>' + esc(c.nombre) + '</p><small class="suave">' + c.peso + ' % del total</small></div><b class="' + (c.nota == null ? 'suave' : '') + '">' + (c.nota == null ? 'Sin nota' : f2(c.nota)) + '</b></div>'; });
+    h += '<div class="mov"><div><p>Examen final</p><small class="suave">' + r.F + ' % del total</small></div><b class="' + (r.need > 0 && r.need <= S.nc.max ? 'pos' : 'suave') + '">' + (r.need <= 0 ? '—' : f2(r.need)) + '</b></div>';
+    h += '<div class="btns"><button class="pri" id="nadd">Agregar nota</button></div>';
+    return h;
+  }
+  function abrirN(cid) {
+    var c = cid ? comps(nm).filter(function (x) { return x.id === cid; })[0] : null; nedit = c ? c.id : null;
+    $('info').innerHTML = '<b>' + (c ? 'Editar' : 'Nueva nota') + ' · ' + esc(nm) + '</b><label>Nombre<input id="n1" placeholder="Parcial 1" value="' + esc(c ? c.nombre : '') + '"></label><label>Porcentaje del total (%)<input id="n2" inputmode="decimal" placeholder="15" value="' + (c ? c.peso : '') + '"></label><label>Nota (vacía si aún no la tienes)<input id="n3" inputmode="decimal" placeholder="3,5" value="' + (c && c.nota != null ? String(c.nota).replace('.', ',') : '') + '"></label><div class="acc">' + (c ? '<button class="sec" id="bn">Borrar</button>' : '') + '<button class="sec" id="cerrar2">Cancelar</button><button class="pri" id="gn">Guardar</button></div>';
+    hoja2.hidden = false;
+  }
   function atras() { return '<button class="atras" data-aj="">‹ Ajustes</button>'; }
   function vAjustes() {
     if (!aj) {
       var f = function (k, t, sub) { return '<button class="menu" data-aj="' + k + '"><span><b>' + t + '</b><small>' + sub + '</small></span><i>›</i></button>'; };
-      return f('sem', 'Semestre', esc(sem().nombre) + ' · ' + materias().length + ' materias') + f('cla', 'Clases', cls().length + ' clases en este semestre') + f('mas', 'Mascota', (S.mega === 'y' ? 'Mega Charizard Y' : 'Mega Charizard X') + (S.shiny ? ' · shiny' : '')) + f('avi', 'Avisos', S.avisos ? 'Activados · 12:00' : 'Desactivados') + f('cop', 'Copia de seguridad', 'Guardar o restaurar tus datos');
+      return f('sem', 'Semestre', esc(sem().nombre) + ' · ' + materias().length + ' materias') + f('cla', 'Clases', cls().length + ' clases en este semestre') + f('not', 'Notas', 'Final ' + S.nc.final + ' % · aprobar con ' + f2(S.nc.min)) + f('mas', 'Mascota', (S.mega === 'y' ? 'Mega Charizard Y' : 'Mega Charizard X') + (S.shiny ? ' · shiny' : '')) + f('avi', 'Avisos', S.avisos ? 'Activados · 12:00' : 'Desactivados') + f('cop', 'Copia de seguridad', 'Guardar o restaurar tus datos');
     }
     var h = atras();
     if (aj === 'sem') {
@@ -119,6 +164,8 @@
       h += '<div class="grid" style="grid-template-columns:1fr 1fr"><label>Inicio<input id="ci" type="time" value="' + (ec.ini || '07:00') + '"></label><label>Fin<input id="cf" type="time" value="' + (ec.fin || '09:00') + '"></label></div>';
       h += '<label>Salón (opcional)<input id="cs" value="' + esc(ec.salon || '') + '"></label><label>Profesor (opcional)<input id="cp" value="' + esc(ec.prof || '') + '"></label><label>Grupo (opcional)<input id="cg" value="' + esc(ec.grupo || '') + '"></label>';
       h += '<div class="btns"><button class="pri" id="addc">' + (ec.id ? 'Guardar cambios' : 'Agregar clase') + '</button>' + (ec.id ? '<button class="sec" id="cancelc">Cancelar</button>' : '') + '</div>';
+    } else if (aj === 'not') {
+      h += '<div class="grid" style="grid-template-columns:1fr 1fr 1fr"><label>Examen final (%)<input data-nc="final" inputmode="decimal" value="' + S.nc.final + '"></label><label>Para aprobar<input data-nc="min" inputmode="decimal" value="' + String(S.nc.min).replace('.', ',') + '"></label><label>Nota máxima<input data-nc="max" inputmode="decimal" value="' + String(S.nc.max).replace('.', ',') + '"></label></div><p class="nota">El resto del porcentaje (' + (100 - S.nc.final) + ' %) es lo que sumas con tus parciales, trabajos y demás. Estos valores aplican a todas las materias.</p>';
     } else if (aj === 'mas') {
       h += '<label class="chk"><input type="checkbox" id="shiny"' + (S.shiny ? ' checked' : '') + '> Versión shiny</label><label>Megaevolución de Charizard<select id="mega"><option value="x"' + (S.mega === 'x' ? ' selected' : '') + '>Mega Charizard X</option><option value="y"' + (S.mega === 'y' ? ' selected' : '') + '>Mega Charizard Y</option></select></label>';
       h += '<h2>Cambio de mascota según tus pendientes</h2><div class="grid" style="grid-template-columns:1fr 1fr"><label>Charizard hasta<input data-um="a" inputmode="numeric" value="' + S.umb.a + '"></label><label>Charmeleon hasta<input data-um="b" inputmode="numeric" value="' + S.umb.b + '"></label></div>';
@@ -134,10 +181,10 @@
   }
   function pintar() {
     document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === tab); });
-    $('titulo').textContent = tab === 'ajustes' && aj ? AJ[aj] : { tareas: 'Tareas', cal: 'Calendario', horario: 'Horario', ajustes: 'Ajustes' }[tab];
-    $('mas').hidden = tab === 'horario' || tab === 'ajustes';
+    $('titulo').textContent = tab === 'ajustes' && aj ? AJ[aj] : { tareas: 'Tareas', cal: 'Calendario', horario: 'Horario', notas: 'Notas', ajustes: 'Ajustes' }[tab];
+    $('mas').hidden = tab === 'horario' || tab === 'ajustes' || tab === 'notas';
     var y = window.scrollY;
-    $('vista').innerHTML = { tareas: vTareas, cal: vCal, horario: vHorario, ajustes: vAjustes }[tab]();
+    $('vista').innerHTML = { tareas: vTareas, cal: vCal, horario: vHorario, notas: vNotas, ajustes: vAjustes }[tab]();
     window.scrollTo(0, y);
   }
 
@@ -194,13 +241,29 @@
   }
 
   /* ---------- Eventos ---------- */
-  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.t) { tab = e.target.dataset.t; edC = null; aj = null; pintar(); window.scrollTo(0, 0); } });
+  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.t) { tab = e.target.dataset.t; edC = null; aj = null; nm = null; pintar(); window.scrollTo(0, 0); } });
   $('eng').onclick = function () { tab = 'ajustes'; aj = null; edC = null; pintar(); window.scrollTo(0, 0); };
   var hoja2 = $('hoja2');
-  hoja2.addEventListener('click', function (e) { if (e.target === hoja2 || e.target.id === 'cerrar2') hoja2.hidden = true; });
+  hoja2.addEventListener('click', function (e) {
+    var i = e.target.id;
+    if (e.target === hoja2 || i === 'cerrar2') hoja2.hidden = true;
+    else if (i === 'gn') {
+      var nom = $('n1').value.trim(), peso = nnum($('n2').value), nota = $('n3').value.trim() === '' ? null : nnum($('n3').value);
+      if (!nom || peso == null || peso <= 0 || peso > 100) { alert('Escribe el nombre y un porcentaje entre 0 y 100.'); return; }
+      if ($('n3').value.trim() !== '' && (nota == null || nota < 0 || nota > S.nc.max)) { alert('La nota debe estar entre 0 y ' + f2(S.nc.max) + '.'); return; }
+      var L = comps(nm).slice(), c = L.filter(function (x) { return x.id === nedit; })[0];
+      if (c) { c.nombre = nom; c.peso = peso; c.nota = nota; } else L.push({ id: id(), nombre: nom, peso: peso, nota: nota });
+      S.notas[nkey(nm)] = L; hoja2.hidden = true; guardar(); pintar();
+    }
+    else if (i === 'bn') { S.notas[nkey(nm)] = comps(nm).filter(function (x) { return x.id !== nedit; }); hoja2.hidden = true; guardar(); pintar(); }
+  });
   $('vista').addEventListener('click', function (e) {
     var d = e.target.dataset, i = e.target.id, bl = e.target.closest && e.target.closest('[data-blq]'), ed = e.target.closest && e.target.closest('[data-edit]'), ma = e.target.closest && e.target.closest('[data-aj]');
-    if (ma) { aj = ma.dataset.aj || null; edC = null; pintar(); window.scrollTo(0, 0); }
+    if (e.target.closest && e.target.closest('[data-nm]')) { nm = e.target.closest('[data-nm]').dataset.nm; pintar(); window.scrollTo(0, 0); }
+    else if (i === 'nback') { nm = null; pintar(); }
+    else if (i === 'nadd') abrirN();
+    else if (e.target.closest && e.target.closest('[data-nedit]')) abrirN(e.target.closest('[data-nedit]').dataset.nedit);
+    else if (ma) { aj = ma.dataset.aj || null; edC = null; pintar(); window.scrollTo(0, 0); }
     else if (bl) {
       var c0 = S.clases.filter(function (x) { return x.id === bl.dataset.blq; })[0]; if (!c0) return;
       var fl = function (k, v) { return '<div class="fila"><span class="suave">' + k + '</span><span>' + (v ? esc(v) : '<span class="suave">Sin registrar</span>') + '</span></div>'; };
@@ -220,7 +283,10 @@
       var datos = { materia: m, dia: +$('cd').value, ini: ini, fin: fin, salon: $('cs').value.trim(), prof: $('cp').value.trim(), grupo: $('cg').value.trim(), sem: $('csem').value }, ec2 = S.clases.filter(function (c) { return c.id === edC; })[0];
       if (ec2) {
         var viejo = ec2.materia, semV = ec2.sem; Object.keys(datos).forEach(function (k) { ec2[k] = datos[k]; });
-        if ((viejo !== m || semV !== datos.sem) && !S.clases.some(function (c) { return c.sem === semV && c.materia === viejo; })) S.tareas.forEach(function (t) { if (t.sem === semV && t.materia === viejo) { t.materia = m; t.sem = datos.sem; } });
+        if ((viejo !== m || semV !== datos.sem) && !S.clases.some(function (c) { return c.sem === semV && c.materia === viejo; })) {
+          S.tareas.forEach(function (t) { if (t.sem === semV && t.materia === viejo) { t.materia = m; t.sem = datos.sem; } });
+          var ko = semV + '|' + viejo, kn = datos.sem + '|' + m; if (S.notas[ko] && !S.notas[kn]) { S.notas[kn] = S.notas[ko]; delete S.notas[ko]; }
+        }
       } else { datos.id = id(); S.clases.push(datos); }
       edC = null; cambio();
       if (datos.sem !== S.sem) alert('Clase guardada en ' + S.sems.filter(function (s) { return s.id === datos.sem; })[0].nombre + '. Cambia de semestre en Ajustes › Semestre para verla.');
@@ -239,7 +305,12 @@
   });
   $('vista').addEventListener('change', function (e) {
     var t = e.target, i = t.id;
-    if (t.dataset.dd) { var v = Math.round(parseFloat(String(t.value).replace(',', '.'))); S.dias[t.dataset.dd] = isNaN(v) ? 0 : Math.max(0, Math.min(60, v)); t.value = S.dias[t.dataset.dd]; guardar(); programar(); }
+    if (t.dataset.nc) {
+      var v3 = nnum(t.value), k = t.dataset.nc;
+      if (v3 != null) { if (k === 'final') S.nc.final = Math.min(99, Math.max(1, v3)); else if (k === 'max') S.nc.max = Math.max(1, v3); else S.nc.min = Math.max(0, v3); if (S.nc.min > S.nc.max) S.nc.min = S.nc.max; }
+      guardar(); pintar();
+    }
+    else if (t.dataset.dd) { var v = Math.round(parseFloat(String(t.value).replace(',', '.'))); S.dias[t.dataset.dd] = isNaN(v) ? 0 : Math.max(0, Math.min(60, v)); t.value = S.dias[t.dataset.dd]; guardar(); programar(); }
     else if (i === 'avisos') { S.avisos = t.checked; guardar(); programar(); }
     else if (i === 'tono') { S.tono = t.value; guardar(); programar(); }
     else if (i === 'shiny') { S.shiny = t.checked; guardar(); }

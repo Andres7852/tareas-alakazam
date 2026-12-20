@@ -75,3 +75,4 @@ textarea{display:none}
 .menu{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;padding:16px 18px;background:var(--panel);border:1px solid var(--linea);border-radius:16px;margin-top:10px}
 .menu b{display:block;font-size:1.02rem}.menu small{color:var(--suave)}.menu i{font-style:normal;font-size:1.6rem;color:var(--suave)}
 .atras{color:var(--mor);font-weight:600;padding:6px 0 12px}
+.nbig{font-size:1.9rem;font-weight:700;color:var(--mor);margin:8px 0 4px;line-height:1.15}
