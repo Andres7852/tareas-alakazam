@@ -2,7 +2,7 @@
   var K = 'tareas-v1', MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'], COLORES = ['#6FA8FF','#FFD24A','#6FE0A8','#FF7A80','#C9A0FF','#FFB067','#5FD6E0'];
   var TONOS = { 'default': 'Predeterminado del celular', suave: 'Suave', campana: 'Campana', fantasma: 'Fantasma' };
-  var HORAS = ['6-8','8-10','10-12','12-2','2-4','4-6','6-8','8-10'], PXH = 48;
+  var HORAS = ['6-8','8-10','10-12','12-2','2-4','4-6','6-8','8-10'], PXH = 36, AJ = { sem: 'Semestre', cla: 'Clases', mas: 'Mascota', avi: 'Avisos', cop: 'Copia de seguridad' };
   var SEED = [['Ecuaciones diferenciales',2,'10:00','12:00','5-305','2'],['Ecuaciones diferenciales',4,'10:00','12:00','5-209','2'],['Análisis numérico',2,'12:00','14:00','14-203','62'],['Análisis numérico',4,'12:00','14:00','14-203','62'],['Formulación y evaluación de proyectos',1,'08:00','10:00','5-213','406'],['Formulación y evaluación de proyectos',3,'08:00','10:00','5-207','406'],['Validación y verificación de software',1,'10:00','12:00','14-207','61'],['Validación y verificación de software',3,'10:00','12:00','12-301','61'],['Desarrollo de aplicaciones móviles',0,'18:00','22:00','14-206','61'],['Redes y comunicaciones IP',3,'14:00','18:00','14-115','63'],['Libre elección: Comunicación asertiva',1,'12:00','14:00','15-305','2']];
   var $ = function (id) { return document.getElementById(id); };
   function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -18,14 +18,14 @@
     var d = null; try { d = JSON.parse(localStorage.getItem(K)); } catch (e) {}
     d = d && d.tareas ? d : { tareas: [] };
     d.clases = d.clases || []; d.dias = Object.assign({ alta: 7, media: 3, baja: 1, parcial: 3 }, d.dias || {});
-    d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default'; d.shiny = !!d.shiny; d.mega = d.mega === 'y' ? 'y' : 'x';
+    d.umb = Object.assign({ a: 3, b: 7 }, d.umb || {}); d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default'; d.shiny = !!d.shiny; d.mega = d.mega === 'y' ? 'y' : 'x';
     if (!d.sems || !d.sems.length) { d.sems = [{ id: 's1', nombre: 'Semestre actual' }]; d.sem = 's1'; }
     if (!d.sems.some(function (s) { return s.id === d.sem; })) d.sem = d.sems[0].id;
     d.clases.forEach(function (c) { if (!c.sem) c.sem = d.sems[0].id; });
     d.tareas.forEach(function (t) { if (!t.sem) t.sem = d.sems[0].id; });
     return d;
   }
-  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, blq = null;
+  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null;
   function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
   function cambio() { guardar(); pintar(); programar(); }
   function sem() { return S.sems.filter(function (s) { return s.id === S.sem; })[0]; }
@@ -38,7 +38,7 @@
   function img(n) { return 's/' + (S.shiny ? 'shiny_' : '') + n + '.gif'; }
   function mascota(n) {
     var m = S.mega === 'y' ? [10035, 'Mega Charizard Y'] : [10034, 'Mega Charizard X'];
-    return n === 0 ? [m[0], m[1], 'Estás al día. ¡Poder máximo!'] : n <= 3 ? [6, 'Charizard', 'Todo bajo control.'] : n <= 7 ? [5, 'Charmeleon', 'Se te están acumulando.'] : [4, 'Charmander', 'Hay muchas pendientes: ¡a ponerse al día!'];
+    return n === 0 ? [m[0], m[1], 'Estás al día. ¡Poder máximo!'] : n <= S.umb.a ? [6, 'Charizard', 'Todo bajo control.'] : n <= S.umb.b ? [5, 'Charmeleon', 'Se te están acumulando.'] : [4, 'Charmander', 'Hay muchas pendientes: ¡a ponerse al día!'];
   }
   function cuando(t) {
     var d = dias(t.fecha);
@@ -85,38 +85,56 @@
       h += '<div class="dc">';
       cl.filter(function (c) { return c.dia === d; }).forEach(function (c) {
         var a = Math.max(hmin(c.ini), 360), b = Math.min(hmin(c.fin), 1320); if (b <= a) return;
-        h += '<button class="blq" data-blq="' + c.id + '" style="top:' + ((a - 360) * PXH / 60) + 'px;height:' + ((b - a) * PXH / 60 - 2) + 'px;background:' + color(c.materia) + '"><b>' + esc(c.materia) + '</b>' + (c.salon ? '<span>' + esc(c.salon) + '</span>' : '') + (c.grupo ? '<span>Gr. ' + esc(c.grupo) + '</span>' : '') + '</button>';
+        h += '<button class="blq" data-blq="' + c.id + '" style="top:' + ((a - 360) * PXH / 60) + 'px;height:' + ((b - a) * PXH / 60 - 2) + 'px;background:' + color(c.materia) + '"><b>' + esc(c.materia) + '</b>' + (c.salon ? '<span>' + esc(c.salon) + '</span>' : '') + '</button>';
       });
       h += '</div>';
     });
-    h += '</div></div><p class="nota">Toca una clase para poner el profesor y el grupo.</p>';
-    if (!cl.length) h += '<p class="vacio">Este semestre aún no tiene clases. Agrégalas en Ajustes (la tuerca de arriba).</p>';
+    h += '</div></div><p class="nota">Toca una clase para ver su grupo y su profesor. Para editarla, ve a Ajustes › Clases.</p>';
+    if (!cl.length) h += '<p class="vacio">Este semestre aún no tiene clases. Agrégalas en Ajustes › Clases (la tuerca de arriba).</p>';
     return h;
   }
+  function atras() { return '<button class="atras" data-aj="">‹ Ajustes</button>'; }
   function vAjustes() {
-    var ec = S.clases.filter(function (c) { return c.id === edC; })[0] || {}, cl = cls().sort(function (a, b) { return a.dia - b.dia || (a.ini < b.ini ? -1 : 1); });
-    var h = '<h2>Semestre</h2><label>Semestre activo<select id="semsel">' + S.sems.map(function (s) { return '<option value="' + s.id + '"' + (s.id === S.sem ? ' selected' : '') + '>' + esc(s.nombre) + '</option>'; }).join('') + '</select></label>';
-    h += '<label>Nombre del semestre activo<input id="semren" value="' + esc(sem().nombre) + '"></label>';
-    h += '<div class="grid" style="grid-template-columns:1.6fr 1fr"><input id="semnew" placeholder="Octavo semestre"><button class="pri" id="semadd">Crear nuevo</button></div><p class="nota">Cada semestre guarda su propio horario y sus tareas. Al crear uno nuevo empieza en blanco y el anterior queda guardado.</p>';
-    h += '<h2>Horario del semestre</h2>';
-    if (!cl.length) h += '<p class="vacio">Sin clases todavía.</p>' + '<div class="btns"><button class="sec" id="seed">Cargar mi horario del período 20271</button></div>';
-    cl.forEach(function (c) { h += '<div class="mov" data-edit="' + c.id + '"><div class="cl" style="border-color:' + color(c.materia) + '"><p>' + esc(c.materia) + '</p><small class="suave">' + DIAS[c.dia] + ' ' + c.ini + ' – ' + c.fin + (c.salon ? ' · ' + esc(c.salon) : '') + '</small></div><button class="x" data-delc="' + c.id + '" aria-label="Borrar">×</button></div>'; });
-    h += '<h3 id="fh" style="margin:22px 0 4px">' + (ec.id ? 'Editar clase' : 'Agregar clase') + '</h3>' + (ec.id ? '' : '<p class="nota">Toca una clase de la lista para editarla. Si eliges una materia que ya existe, se llenan sola la hora, el salón, el profesor y el grupo.</p>');
-    h += '<label>Materia<input id="cm" list="lm" placeholder="Cálculo" value="' + esc(ec.materia || '') + '"></label><datalist id="lm">' + materias().map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>';
-    h += '<label>Día<select id="cd">' + DIAS.map(function (d, i) { return '<option value="' + i + '"' + (ec.dia === i ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label>';
-    h += '<div class="grid" style="grid-template-columns:1fr 1fr"><label>Inicio<input id="ci" type="time" value="' + (ec.ini || '07:00') + '"></label><label>Fin<input id="cf" type="time" value="' + (ec.fin || '09:00') + '"></label></div>';
-    h += '<label>Salón (opcional)<input id="cs" value="' + esc(ec.salon || '') + '"></label><label>Profesor (opcional)<input id="cp" value="' + esc(ec.prof || '') + '"></label><label>Grupo (opcional)<input id="cg" value="' + esc(ec.grupo || '') + '"></label>';
-    h += '<div class="btns"><button class="pri" id="addc">' + (ec.id ? 'Guardar cambios' : 'Agregar clase') + '</button>' + (ec.id ? '<button class="sec" id="cancelc">Cancelar</button>' : '') + '</div>';
-    h += '<h2>Mascota</h2><label class="chk"><input type="checkbox" id="shiny"' + (S.shiny ? ' checked' : '') + '> Versión shiny</label><label>Megaevolución de Charizard<select id="mega"><option value="x"' + (S.mega === 'x' ? ' selected' : '') + '>Mega Charizard X</option><option value="y"' + (S.mega === 'y' ? ' selected' : '') + '>Mega Charizard Y</option></select></label><p class="nota">Con 0 pendientes sale la Mega, con 1 a 3 Charizard, con 4 a 7 Charmeleon y con 8 o más Charmander.</p>';
-    h += '<h2>Avisos</h2><label class="chk"><input type="checkbox" id="avisos"' + (S.avisos ? ' checked' : '') + '> Activar avisos de entregas y parciales</label>';
-    h += '<div class="grid" style="grid-template-columns:1fr 1fr">' + [['alta', 'Dificultad alta'], ['media', 'Dificultad media'], ['baja', 'Dificultad baja'], ['parcial', 'Parcial']].map(function (k) { return '<label>' + k[1] + ' (días antes)<input data-dd="' + k[0] + '" inputmode="numeric" value="' + S.dias[k[0]] + '"></label>'; }).join('') + '</div><p class="nota">Los avisos llegan a las 12:00 del día que corresponda.</p>';
-    h += '<label>Tono del aviso<select id="tono">' + Object.keys(TONOS).map(function (k) { return '<option value="' + k + '"' + (S.tono === k ? ' selected' : '') + '>' + TONOS[k] + '</option>'; }).join('') + '</select></label><div class="btns"><button class="sec" id="probar">Probar aviso</button></div>';
-    h += '<h2>Copia de seguridad</h2><p class="nota">Tus datos viven solo en este celular.</p><div class="btns"><button class="sec" id="copiar">Copiar copia</button><button class="sec" id="restaurar">Restaurar copia</button></div>';
+    if (!aj) {
+      var f = function (k, t, sub) { return '<button class="menu" data-aj="' + k + '"><span><b>' + t + '</b><small>' + sub + '</small></span><i>›</i></button>'; };
+      return f('sem', 'Semestre', esc(sem().nombre) + ' · ' + materias().length + ' materias') + f('cla', 'Clases', cls().length + ' clases en este semestre') + f('mas', 'Mascota', (S.mega === 'y' ? 'Mega Charizard Y' : 'Mega Charizard X') + (S.shiny ? ' · shiny' : '')) + f('avi', 'Avisos', S.avisos ? 'Activados · 12:00' : 'Desactivados') + f('cop', 'Copia de seguridad', 'Guardar o restaurar tus datos');
+    }
+    var h = atras();
+    if (aj === 'sem') {
+      h += '<label>Semestre activo<select id="semsel">' + S.sems.map(function (s) { return '<option value="' + s.id + '"' + (s.id === S.sem ? ' selected' : '') + '>' + esc(s.nombre) + '</option>'; }).join('') + '</select></label>';
+      h += '<label>Nombre del semestre activo<input id="semren" value="' + esc(sem().nombre) + '"></label>';
+      h += '<h2>Crear semestre nuevo</h2><div class="grid" style="grid-template-columns:1.6fr 1fr"><input id="semnew" placeholder="Octavo semestre"><button class="pri" id="semadd">Crear</button></div><p class="nota">Cada semestre guarda su propio horario y sus tareas. Al crear uno nuevo empieza en blanco y el anterior queda guardado.</p>';
+      h += '<h2>Materias de este semestre</h2>';
+      var ms = materias(); if (!ms.length) h += '<p class="vacio">Aún no hay materias. Se crean al agregar clases.</p>';
+      ms.forEach(function (m) { var n = cls().filter(function (c) { return c.materia === m; }).length; h += '<div class="fila"><span>' + chip(m) + '</span><span class="suave">' + n + (n === 1 ? ' clase' : ' clases') + '</span></div>'; });
+    } else if (aj === 'cla') {
+      var ec = S.clases.filter(function (c) { return c.id === edC; })[0] || {}, cl = cls().sort(function (a, b) { return a.dia - b.dia || (a.ini < b.ini ? -1 : 1); }), ss = ec.sem || S.sem;
+      h += '<h2>Clases de ' + esc(sem().nombre) + '</h2>';
+      if (!cl.length) h += '<p class="vacio">Sin clases todavía.</p><div class="btns"><button class="sec" id="seed">Cargar mi horario del período 20271</button></div>';
+      cl.forEach(function (c) { h += '<div class="mov" data-edit="' + c.id + '"><div class="cl" style="border-color:' + color(c.materia) + '"><p>' + esc(c.materia) + '</p><small class="suave">' + DIAS[c.dia] + ' ' + c.ini + ' – ' + c.fin + (c.salon ? ' · ' + esc(c.salon) : '') + '</small></div><button class="x" data-delc="' + c.id + '" aria-label="Borrar">×</button></div>'; });
+      h += '<h2 id="fh">' + (ec.id ? 'Editar clase' : 'Agregar clase') + '</h2>' + (ec.id ? '' : '<p class="nota">Toca una clase de la lista para editarla. Si eliges una materia que ya existe, se llenan solas la hora, el salón, el profesor y el grupo.</p>');
+      h += '<label>Semestre<select id="csem">' + S.sems.map(function (s) { return '<option value="' + s.id + '"' + (s.id === ss ? ' selected' : '') + '>' + esc(s.nombre) + '</option>'; }).join('') + '</select></label>';
+      h += '<label>Materia<input id="cm" list="lm" placeholder="Cálculo" value="' + esc(ec.materia || '') + '"></label><datalist id="lm">' + materias().map(function (m) { return '<option value="' + esc(m) + '">'; }).join('') + '</datalist>';
+      h += '<label>Día<select id="cd">' + DIAS.map(function (d, i) { return '<option value="' + i + '"' + (ec.dia === i ? ' selected' : '') + '>' + d + '</option>'; }).join('') + '</select></label>';
+      h += '<div class="grid" style="grid-template-columns:1fr 1fr"><label>Inicio<input id="ci" type="time" value="' + (ec.ini || '07:00') + '"></label><label>Fin<input id="cf" type="time" value="' + (ec.fin || '09:00') + '"></label></div>';
+      h += '<label>Salón (opcional)<input id="cs" value="' + esc(ec.salon || '') + '"></label><label>Profesor (opcional)<input id="cp" value="' + esc(ec.prof || '') + '"></label><label>Grupo (opcional)<input id="cg" value="' + esc(ec.grupo || '') + '"></label>';
+      h += '<div class="btns"><button class="pri" id="addc">' + (ec.id ? 'Guardar cambios' : 'Agregar clase') + '</button>' + (ec.id ? '<button class="sec" id="cancelc">Cancelar</button>' : '') + '</div>';
+    } else if (aj === 'mas') {
+      h += '<label class="chk"><input type="checkbox" id="shiny"' + (S.shiny ? ' checked' : '') + '> Versión shiny</label><label>Megaevolución de Charizard<select id="mega"><option value="x"' + (S.mega === 'x' ? ' selected' : '') + '>Mega Charizard X</option><option value="y"' + (S.mega === 'y' ? ' selected' : '') + '>Mega Charizard Y</option></select></label>';
+      h += '<h2>Cambio de mascota según tus pendientes</h2><div class="grid" style="grid-template-columns:1fr 1fr"><label>Charizard hasta<input data-um="a" inputmode="numeric" value="' + S.umb.a + '"></label><label>Charmeleon hasta<input data-um="b" inputmode="numeric" value="' + S.umb.b + '"></label></div>';
+      h += '<p class="nota">Con 0 pendientes sale la Mega. Con 1 a ' + S.umb.a + ' sale Charizard, con ' + (S.umb.a + 1) + ' a ' + S.umb.b + ' Charmeleon y con más de ' + S.umb.b + ' Charmander.</p>';
+    } else if (aj === 'avi') {
+      h += '<label class="chk"><input type="checkbox" id="avisos"' + (S.avisos ? ' checked' : '') + '> Activar avisos de entregas y parciales</label>';
+      h += '<h2>Días de aviso antes de la fecha</h2><div class="grid" style="grid-template-columns:1fr 1fr">' + [['alta', 'Dificultad alta'], ['media', 'Dificultad media'], ['baja', 'Dificultad baja'], ['parcial', 'Parcial']].map(function (k) { return '<label>' + k[1] + '<input data-dd="' + k[0] + '" inputmode="numeric" value="' + S.dias[k[0]] + '"></label>'; }).join('') + '</div><p class="nota">Los avisos llegan a las 12:00 del día que corresponda.</p>';
+      h += '<label>Tono del aviso<select id="tono">' + Object.keys(TONOS).map(function (k) { return '<option value="' + k + '"' + (S.tono === k ? ' selected' : '') + '>' + TONOS[k] + '</option>'; }).join('') + '</select></label><div class="btns"><button class="sec" id="probar">Probar aviso</button></div>';
+    } else {
+      h += '<p class="nota">Tus datos viven solo en este celular. Copia la copia de seguridad y guárdala en una nota.</p><div class="btns"><button class="sec" id="copiar">Copiar copia</button><button class="sec" id="restaurar">Restaurar copia</button></div>';
+    }
     return h;
   }
   function pintar() {
     document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === tab); });
-    $('titulo').textContent = { tareas: 'Tareas', cal: 'Calendario', horario: 'Horario', ajustes: 'Ajustes' }[tab];
+    $('titulo').textContent = tab === 'ajustes' && aj ? AJ[aj] : { tareas: 'Tareas', cal: 'Calendario', horario: 'Horario', ajustes: 'Ajustes' }[tab];
     $('mas').hidden = tab === 'horario' || tab === 'ajustes';
     var y = window.scrollY;
     $('vista').innerHTML = { tareas: vTareas, cal: vCal, horario: vHorario, ajustes: vAjustes }[tab]();
@@ -176,22 +194,18 @@
   }
 
   /* ---------- Eventos ---------- */
-  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.t) { tab = e.target.dataset.t; edC = null; pintar(); window.scrollTo(0, 0); } });
-  $('eng').onclick = function () { tab = 'ajustes'; pintar(); window.scrollTo(0, 0); };
+  document.querySelector('.tabs').addEventListener('click', function (e) { if (e.target.dataset.t) { tab = e.target.dataset.t; edC = null; aj = null; pintar(); window.scrollTo(0, 0); } });
+  $('eng').onclick = function () { tab = 'ajustes'; aj = null; edC = null; pintar(); window.scrollTo(0, 0); };
   var hoja2 = $('hoja2');
-  $('cancel2').onclick = function () { hoja2.hidden = true; };
-  $('form2').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var c = S.clases.filter(function (x) { return x.id === blq; })[0];
-    if (c) { c.prof = $('bp').value.trim(); c.grupo = $('bg').value.trim(); c.salon = $('bs').value.trim(); }
-    hoja2.hidden = true; cambio();
-  });
+  hoja2.addEventListener('click', function (e) { if (e.target === hoja2 || e.target.id === 'cerrar2') hoja2.hidden = true; });
   $('vista').addEventListener('click', function (e) {
-    var d = e.target.dataset, i = e.target.id, bl = e.target.closest && e.target.closest('[data-blq]'), ed = e.target.closest && e.target.closest('[data-edit]');
-    if (bl) {
+    var d = e.target.dataset, i = e.target.id, bl = e.target.closest && e.target.closest('[data-blq]'), ed = e.target.closest && e.target.closest('[data-edit]'), ma = e.target.closest && e.target.closest('[data-aj]');
+    if (ma) { aj = ma.dataset.aj || null; edC = null; pintar(); window.scrollTo(0, 0); }
+    else if (bl) {
       var c0 = S.clases.filter(function (x) { return x.id === bl.dataset.blq; })[0]; if (!c0) return;
-      blq = c0.id; $('h2t').textContent = c0.materia + ' · ' + DIAS[c0.dia] + ' ' + c0.ini + '–' + c0.fin;
-      $('bp').value = c0.prof || ''; $('bg').value = c0.grupo || ''; $('bs').value = c0.salon || ''; hoja2.hidden = false;
+      var fl = function (k, v) { return '<div class="fila"><span class="suave">' + k + '</span><span>' + (v ? esc(v) : '<span class="suave">Sin registrar</span>') + '</span></div>'; };
+      $('info').innerHTML = '<b>' + esc(c0.materia) + '</b><p class="suave">' + DIAS[c0.dia] + ' · ' + c0.ini + ' – ' + c0.fin + '</p>' + fl('Salón', c0.salon) + fl('Grupo', c0.grupo) + fl('Profesor', c0.prof) + '<div class="acc"><button class="sec" id="cerrar2">Cerrar</button></div>';
+      hoja2.hidden = false;
     }
     else if (d.m) { ver = addM(ver, +d.m); pintar(); }
     else if (d.dia) { sel = d.dia; pintar(); }
@@ -203,12 +217,13 @@
       var m = $('cm').value.trim(), ini = $('ci').value, fin = $('cf').value;
       if (!m || !ini || !fin) { alert('Escribe la materia y las horas de inicio y fin.'); return; }
       if (fin <= ini) { alert('La hora de fin debe ser después de la de inicio.'); return; }
-      var datos = { materia: m, dia: +$('cd').value, ini: ini, fin: fin, salon: $('cs').value.trim(), prof: $('cp').value.trim(), grupo: $('cg').value.trim() }, ec2 = S.clases.filter(function (c) { return c.id === edC; })[0];
+      var datos = { materia: m, dia: +$('cd').value, ini: ini, fin: fin, salon: $('cs').value.trim(), prof: $('cp').value.trim(), grupo: $('cg').value.trim(), sem: $('csem').value }, ec2 = S.clases.filter(function (c) { return c.id === edC; })[0];
       if (ec2) {
-        var viejo = ec2.materia; Object.keys(datos).forEach(function (k) { ec2[k] = datos[k]; });
-        if (viejo !== m && !cls().some(function (c) { return c.materia === viejo; })) S.tareas.forEach(function (t) { if (t.sem === S.sem && t.materia === viejo) t.materia = m; });
-      } else { datos.id = id(); datos.sem = S.sem; S.clases.push(datos); }
+        var viejo = ec2.materia, semV = ec2.sem; Object.keys(datos).forEach(function (k) { ec2[k] = datos[k]; });
+        if ((viejo !== m || semV !== datos.sem) && !S.clases.some(function (c) { return c.sem === semV && c.materia === viejo; })) S.tareas.forEach(function (t) { if (t.sem === semV && t.materia === viejo) { t.materia = m; t.sem = datos.sem; } });
+      } else { datos.id = id(); S.clases.push(datos); }
       edC = null; cambio();
+      if (datos.sem !== S.sem) alert('Clase guardada en ' + S.sems.filter(function (s) { return s.id === datos.sem; })[0].nombre + '. Cambia de semestre en Ajustes › Semestre para verla.');
     }
     else if (i === 'semadd') { var nn = $('semnew').value.trim() || 'Semestre ' + (S.sems.length + 1), ns = { id: id(), nombre: nn }; S.sems.push(ns); S.sem = ns.id; edC = null; cambio(); }
     else if (i === 'seed') { SEED.forEach(function (r) { S.clases.push({ id: id(), sem: S.sem, materia: r[0], dia: r[1], ini: r[2], fin: r[3], salon: r[4], grupo: r[5], prof: '' }); }); cambio(); }
@@ -219,7 +234,7 @@
   });
   $('vista').addEventListener('input', function (e) {
     if (e.target.id !== 'cm' || edC) return;
-    var l = cls().filter(function (c) { return c.materia === e.target.value; });
+    var l = S.clases.filter(function (c) { return c.sem === $('csem').value && c.materia === e.target.value; });
     if (l.length) { var c = l[l.length - 1]; $('ci').value = c.ini; $('cf').value = c.fin; $('cs').value = c.salon || ''; $('cp').value = c.prof || ''; $('cg').value = c.grupo || ''; }
   });
   $('vista').addEventListener('change', function (e) {
@@ -228,6 +243,11 @@
     else if (i === 'avisos') { S.avisos = t.checked; guardar(); programar(); }
     else if (i === 'tono') { S.tono = t.value; guardar(); programar(); }
     else if (i === 'shiny') { S.shiny = t.checked; guardar(); }
+    else if (t.dataset.um) {
+      var v2 = Math.max(1, Math.round(parseFloat(t.value)) || 1);
+      if (t.dataset.um === 'a') { S.umb.a = v2; if (S.umb.b <= v2) S.umb.b = v2 + 1; } else S.umb.b = Math.max(S.umb.a + 1, v2);
+      guardar(); pintar();
+    }
     else if (i === 'mega') { S.mega = t.value === 'y' ? 'y' : 'x'; guardar(); }
     else if (i === 'semsel') { S.sem = t.value; edC = null; cambio(); }
     else if (i === 'semren') { var nm = t.value.trim(); if (nm) { sem().nombre = nm; guardar(); pintar(); } }
