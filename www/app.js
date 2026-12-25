@@ -25,7 +25,7 @@
     d.tareas.forEach(function (t) { if (!t.sem) t.sem = d.sems[0].id; });
     return d;
   }
-  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null;
+  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null, fTar = 'all';
   function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
   function cambio() { guardar(); pintar(); programar(); }
   function sem() { return S.sems.filter(function (s) { return s.id === S.sem; })[0]; }
@@ -64,13 +64,19 @@
 
   /* ---------- Vistas ---------- */
   function vTareas() {
-    var pend = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
-    var n = pend.length, e = mascota(n);
-    var h = semLinea() + '<div class="hero"><img src="' + img(e[0]) + '" alt="' + e[1] + '"><div><small>Pendientes</small><div class="big">' + n + '</div><small>' + e[2] + (n ? ' Lo próximo: ' + esc(pend[0].titulo) + ' (' + cuando(pend[0]).toLowerCase() + ').' : '') + '</small></div></div>';
-    if (!n) h += '<p class="vacio">Sin pendientes. Toca + para agregar un trabajo o un parcial.</p>';
+    var todasPend = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+    var pend = fTar === 'all' ? todasPend : todasPend.filter(function (t) { return t.tipo === fTar; });
+    var n = todasPend.length, e = mascota(n);
+    var h = semLinea() + '<div class="hero"><img src="' + img(e[0]) + '" alt="' + e[1] + '"><div><small>Pendientes</small><div class="big">' + n + '</div><small>' + e[2] + (n ? ' Lo próximo: ' + esc(todasPend[0].titulo) + ' (' + cuando(todasPend[0]).toLowerCase() + ').' : '') + '</small></div></div>';
+    if (n) {
+      h += '<div class="sub">' + [['all', 'Todas (' + n + ')'], ['trabajo', 'Trabajos'], ['parcial', 'Parciales']].map(function (x) {
+        return '<button data-ftar="' + x[0] + '" class="' + (fTar === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+      }).join('') + '</div>';
+    }
+    if (!pend.length) h += '<p class="vacio">' + (n ? 'No hay pendientes de este tipo.' : 'Sin pendientes. Toca + para agregar un trabajo o un parcial.') + '</p>';
     pend.forEach(function (t) {
       var d = dias(t.fecha);
-      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b><span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
+      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b>' + (t.nota ? '<p class="nota" style="margin:0 0 6px">' + esc(t.nota) + '</p>' : '') + '<span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
     });
     var hs = tars().filter(function (t) { return t.hecha; });
     if (hs.length) {
@@ -147,7 +153,8 @@
       h += '<p class="nota">Toca una materia para llevar sus notas y ver cuánto necesitas en el final.</p>';
       ms.forEach(function (m) {
         var r = nres(m), t = comps(m).length ? 'Llevas ' + f2(r.acum) + ' · ' + (r.need <= 0 ? 'Ya aprobaste' : r.need > S.nc.max ? 'No alcanza por ahora' : 'Final: ' + (r.sinCalificar > 0 ? 'máx. ' : '') + f2(r.need)) : 'Sin notas todavía';
-        h += '<button class="menu" data-nm="' + esc(m) + '"><span>' + chip(m) + '<small style="display:block;margin-top:6px">' + t + '</small></span><i>›</i></button>';
+        var pctA = Math.min(100, Math.round((r.acum / S.nc.max) * 100)), pctMin = Math.min(100, Math.round((S.nc.min / S.nc.max) * 100));
+        h += '<button class="menu" data-nm="' + esc(m) + '"><span style="flex:1;padding-right:10px">' + chip(m) + '<small style="display:block;margin-top:6px">' + t + '</small><div class="pbar"><div class="pfill" style="width:' + pctA + '%;background:' + (r.acum >= S.nc.min ? 'var(--verde)' : 'var(--mor)') + '"></div><span class="pmark" style="left:' + pctMin + '%"></span></div></span><i>›</i></button>';
       });
       return h;
     }
@@ -317,6 +324,7 @@
       hoja2.hidden = false;
     }
     else if (d.m) { ver = addM(ver, +d.m); pintar(); }
+    else if (d.ftar) { fTar = d.ftar; pintar(); }
     else if (d.dia) { sel = d.dia; pintar(); }
     else if (i === 'add-sel') { abrirTarea(null, sel); }
     else if (d.hecha) { S.tareas.forEach(function (t) { if (t.id === d.hecha) t.hecha = true; }); cambio(); }
@@ -413,6 +421,7 @@
       $('mat').value = tx.materia;
       $('fecha').value = tx.fecha;
       $('dif').value = tx.dif || 'media';
+      $('tnota').value = tx.nota || '';
     } else {
       editTarId = null;
       $('fecha').value = fechaPre || hoy();
@@ -424,14 +433,14 @@
   $('cancelar').onclick = function () { editTarId = null; hoja.hidden = true; };
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    var tipo = form.tipo.value, f = $('fecha').value, ttl = $('ttl').value.trim();
+    var tipo = form.tipo.value, f = $('fecha').value, ttl = $('ttl').value.trim(), nota = $('tnota').value.trim();
     if (!ttl || !f) return;
     if (editTarId) {
       var tx = S.tareas.filter(function (t) { return t.id === editTarId; })[0];
-      if (tx) { tx.tipo = tipo; tx.titulo = ttl; tx.materia = $('mat').value; tx.fecha = f; tx.dif = tipo === 'parcial' ? '' : $('dif').value; }
+      if (tx) { tx.tipo = tipo; tx.titulo = ttl; tx.materia = $('mat').value; tx.fecha = f; tx.dif = tipo === 'parcial' ? '' : $('dif').value; tx.nota = nota; }
       editTarId = null;
     } else {
-      S.tareas.push({ id: id(), sem: S.sem, titulo: ttl, materia: $('mat').value, fecha: f, tipo: tipo, dif: tipo === 'parcial' ? '' : $('dif').value, hecha: false });
+      S.tareas.push({ id: id(), sem: S.sem, titulo: ttl, materia: $('mat').value, fecha: f, tipo: tipo, dif: tipo === 'parcial' ? '' : $('dif').value, nota: nota, hecha: false });
     }
     sel = f; ver = f.slice(0, 7); hoja.hidden = true; cambio();
   });
