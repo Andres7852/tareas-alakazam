@@ -76,3 +76,5 @@ textarea{display:none}
 .menu b{display:block;font-size:1.02rem}.menu small{color:var(--suave)}.menu i{font-style:normal;font-size:1.6rem;color:var(--suave)}
 .atras{color:var(--mor);font-weight:600;padding:6px 0 12px}
 .nbig{font-size:1.9rem;font-weight:700;color:var(--mor);margin:8px 0 4px;line-height:1.15}
+.toast{position:fixed;left:16px;right:92px;bottom:calc(78px + env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--linea);border-radius:14px;padding:6px 6px 6px 14px;display:flex;justify-content:space-between;align-items:center;gap:8px;z-index:15;box-shadow:0 6px 18px #0008}
+.toast button{color:var(--mor);font-weight:700;padding:10px 12px}

@@ -46,6 +46,22 @@
   }
   function etiqueta(t) { return t.tipo === 'parcial' ? 'Parcial' : 'Trabajo · dificultad ' + t.dif; }
 
+  /* ---------- Toast ---------- */
+  var borrado = null, tt = null;
+  function aviso(txt, fn) {
+    var el = $('toast');
+    borrado = fn || null;
+    el.innerHTML = '<span>' + esc(txt) + '</span>' + (fn ? '<button id="deshacer">Deshacer</button>' : '');
+    el.hidden = false;
+    clearTimeout(tt);
+    tt = setTimeout(function () { el.hidden = true; borrado = null; }, 6500);
+  }
+  $('toast').addEventListener('click', function (e) {
+    if (e.target.id === 'deshacer' && borrado) {
+      var fn = borrado; borrado = null; $('toast').hidden = true; fn(); cambio();
+    }
+  });
+
   /* ---------- Vistas ---------- */
   function vTareas() {
     var pend = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
@@ -54,10 +70,15 @@
     if (!n) h += '<p class="vacio">Sin pendientes. Toca + para agregar un trabajo o un parcial.</p>';
     pend.forEach(function (t) {
       var d = dias(t.fecha);
-      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b><span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
+      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b><span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
     });
     var hs = tars().filter(function (t) { return t.hecha; });
-    if (hs.length) { h += '<h2>Hechas</h2>'; hs.forEach(function (t) { h += '<div class="mov"><div class="hecha"><p>' + esc(t.titulo) + '</p><small class="suave">' + esc(t.materia) + ' · ' + t.fecha + '</small></div><button class="x" data-del="' + t.id + '" aria-label="Borrar">×</button></div>'; }); }
+    if (hs.length) {
+      h += '<h2>Hechas</h2>';
+      hs.forEach(function (t) {
+        h += '<div class="mov"><div class="hecha" data-reab="' + t.id + '" title="Tocar para reactivar"><p>' + esc(t.titulo) + '</p><small class="suave">' + esc(t.materia) + ' · ' + t.fecha + ' · toca para reactivar</small></div><button class="x" data-del="' + t.id + '" aria-label="Borrar">×</button></div>';
+      });
+    }
     return h;
   }
   function vCal() {
@@ -69,10 +90,19 @@
       var f = ver + '-' + p2(d), dots = T.filter(function (t) { return t.fecha === f; }).slice(0, 3).map(function (t) { return '<s class="' + (t.hecha ? 'h' : t.tipo === 'parcial' ? 'p' : '') + '"></s>'; }).join('');
       h += '<button class="dia' + (f === hoy() ? ' hoy' : '') + (f === sel ? ' sel' : '') + '" data-dia="' + f + '">' + d + '<em>' + dots + '</em></button>';
     }
-    h += '</div><p class="nota"><span style="color:var(--mor)">●</span> trabajo &nbsp; <span class="neg">●</span> parcial &nbsp; <span class="suave">●</span> hecha</p><h2>' + larga(sel) + '</h2>';
+    h += '</div><p class="nota"><span style="color:var(--mor)">●</span> trabajo &nbsp; <span class="neg">●</span> parcial &nbsp; <span class="suave">●</span> hecha</p>';
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><h2>' + larga(sel) + '</h2><button class="sec" id="add-sel" style="padding:7px 14px;font-size:.85rem">+ Agregar aquí</button></div>';
     var l = T.filter(function (t) { return t.fecha === sel; });
     if (!l.length) h += '<p class="vacio">Nada para este día.</p>';
     l.forEach(function (t) { h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + (t.hecha ? ' · hecha' : '') + '</span><b>' + esc(t.titulo) + '</b></div>'; });
+    var sp = sel.split('-'), sd = (new Date(+sp[0], +sp[1] - 1, +sp[2]).getDay() + 6) % 7;
+    var clDia = cls().filter(function (c) { return c.dia === sd; }).sort(function (a, b) { return a.ini < b.ini ? -1 : 1; });
+    if (clDia.length) {
+      h += '<h2>Clases del ' + DIAS[sd].toLowerCase() + '</h2>';
+      clDia.forEach(function (c) {
+        h += '<div class="mov"><div class="cl" style="border-color:' + color(c.materia) + '"><p>' + esc(c.materia) + '</p><small class="suave">' + c.ini + ' – ' + c.fin + (c.salon ? ' · ' + esc(c.salon) : '') + '</small></div></div>';
+      });
+    }
     return h;
   }
   function vHorario() {
@@ -116,7 +146,7 @@
     if (!nm) {
       h += '<p class="nota">Toca una materia para llevar sus notas y ver cuánto necesitas en el final.</p>';
       ms.forEach(function (m) {
-        var r = nres(m), v = veredicto(r), t = comps(m).length ? 'Llevas ' + f2(r.acum) + ' · ' + (r.need <= 0 ? 'Ya aprobaste' : r.need > S.nc.max ? 'No alcanza por ahora' : 'Final: ' + (r.sinCalificar > 0 ? 'máx. ' : '') + f2(r.need)) : 'Sin notas todavía';
+        var r = nres(m), t = comps(m).length ? 'Llevas ' + f2(r.acum) + ' · ' + (r.need <= 0 ? 'Ya aprobaste' : r.need > S.nc.max ? 'No alcanza por ahora' : 'Final: ' + (r.sinCalificar > 0 ? 'máx. ' : '') + f2(r.need)) : 'Sin notas todavía';
         h += '<button class="menu" data-nm="' + esc(m) + '"><span>' + chip(m) + '<small style="display:block;margin-top:6px">' + t + '</small></span><i>›</i></button>';
       });
       return h;
@@ -172,10 +202,10 @@
       h += '<p class="nota">Con 0 pendientes sale la Mega. Con 1 a ' + S.umb.a + ' sale Charizard, con ' + (S.umb.a + 1) + ' a ' + S.umb.b + ' Charmeleon y con más de ' + S.umb.b + ' Charmander.</p>';
     } else if (aj === 'avi') {
       h += '<label class="chk"><input type="checkbox" id="avisos"' + (S.avisos ? ' checked' : '') + '> Activar avisos de entregas y parciales</label>';
-      h += '<h2>Días de aviso antes de la fecha</h2><div class="grid" style="grid-template-columns:1fr 1fr">' + [['alta', 'Dificultad alta'], ['media', 'Dificultad media'], ['baja', 'Dificultad baja'], ['parcial', 'Parcial']].map(function (k) { return '<label>' + k[1] + '<input data-dd="' + k[0] + '" inputmode="numeric" value="' + S.dias[k[0]] + '"></label>'; }).join('') + '</div><p class="nota">Los avisos llegan a las 12:00 del día que corresponda.</p>';
+      h += '<h2>Días de aviso antes de la fecha</h2><div class="grid" style="grid-template-columns:1fr 1fr">' + [['alta', 'Dificultad alta'], ['media', 'Dificultad media'], ['baja', 'Dificultad baja'], ['parcial', 'Parcial']].map(function (k) { return '<label>' + k[1] + '<input data-dd="' + k[0] + '" inputmode="numeric" value="' + S.dias[k[0]] + '"></label>'; }).join('') + '</div><p class="nota">Los avisos llegan a las 12:00 del día que corresponda (o un día antes / el mismo día si falta menos).</p>';
       h += '<label>Tono del aviso<select id="tono">' + Object.keys(TONOS).map(function (k) { return '<option value="' + k + '"' + (S.tono === k ? ' selected' : '') + '>' + TONOS[k] + '</option>'; }).join('') + '</select></label><div class="btns"><button class="sec" id="probar">Probar aviso</button></div>';
     } else {
-      h += '<p class="nota">Tus datos viven solo en este celular. Copia la copia de seguridad y guárdala en una nota.</p><div class="btns"><button class="sec" id="copiar">Copiar copia</button><button class="sec" id="restaurar">Restaurar copia</button></div>';
+      h += '<p class="nota">Tus datos viven solo en este celular. Exporta un archivo .json o copia el texto de respaldo.</p><div class="btns"><button class="sec" id="descargar">Descargar .json</button><button class="sec" id="importar">Importar .json</button><button class="sec" id="copiar">Copiar texto</button><button class="sec" id="restaurar">Pegar texto</button></div>';
     }
     return h;
   }
@@ -188,15 +218,19 @@
     window.scrollTo(0, y);
   }
 
-  /* ---------- Avisos ---------- */
+  /* ---------- Avisos (todos los semestres + respaldo si ya pasó la ventana) ---------- */
   function LN() { var C = window.Capacitor; return C && C.Plugins && C.Plugins.LocalNotifications; }
   function avisos() {
     var out = [], ahora = new Date();
-    tars().forEach(function (t) {
+    S.tareas.forEach(function (t) {
       if (t.hecha) return;
-      var n = t.tipo === 'parcial' ? S.dias.parcial : S.dias[t.dif], p = t.fecha.split('-'), at = new Date(+p[0], +p[1] - 1, +p[2] - n, 12, 0, 0);
+      var n = t.tipo === 'parcial' ? S.dias.parcial : S.dias[t.dif], p = t.fecha.split('-');
+      var at = new Date(+p[0], +p[1] - 1, +p[2] - n, 12, 0, 0);
+      if (at <= ahora) at = new Date(+p[0], +p[1] - 1, +p[2] - 1, 12, 0, 0);
+      if (at <= ahora) at = new Date(+p[0], +p[1] - 1, +p[2], 8, 0, 0);
       if (at <= ahora) return;
-      out.push({ at: at, t: (t.tipo === 'parcial' ? 'Parcial' : 'Entrega') + ' ' + (n === 0 ? 'hoy' : n === 1 ? 'mañana' : 'en ' + n + ' días') + ': ' + t.materia, b: t.titulo + ' · ' + larga(t.fecha) });
+      var dReal = Math.round((new Date(+p[0], +p[1] - 1, +p[2]) - new Date(at.getFullYear(), at.getMonth(), at.getDate())) / 864e5);
+      out.push({ at: at, t: (t.tipo === 'parcial' ? 'Parcial' : 'Entrega') + ' ' + (dReal === 0 ? 'hoy' : dReal === 1 ? 'mañana' : 'en ' + dReal + ' días') + ': ' + t.materia, b: t.titulo + ' · ' + larga(t.fecha) });
     });
     out.sort(function (a, b) { return a.at - b.at; });
     return out.slice(0, 60);
@@ -231,13 +265,24 @@
   }
   function probar() {
     var ln = LN();
-    if (!ln) { alert('El aviso de prueba solo funciona en la app instalada en el celular.'); return; }
+    if (!ln) { aviso('El aviso de prueba solo funciona en la app instalada.'); return; }
     permiso(ln, true).then(function (p) {
-      if (p.display !== 'granted') { alert('Activa el permiso de notificaciones de esta app en los ajustes del celular.'); return; }
+      if (p.display !== 'granted') { aviso('Activa notificaciones en los ajustes del celular.'); return; }
       return canales(ln).then(function () {
         return ln.schedule({ notifications: [{ id: 99999, title: 'Tareas Charizard', body: 'Así sonará tu aviso.', channelId: 'tono-' + S.tono, smallIcon: 'ic_stat_charizard', schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true } }] });
-      }).then(function () { alert('Listo: el aviso llega en 5 segundos. Sal de la app para verlo y oírlo.'); });
-    }).catch(function () { alert('No se pudo programar el aviso de prueba.'); });
+      }).then(function () { aviso('Aviso enviado: llega en 5 segundos.'); });
+    }).catch(function () { aviso('No se pudo programar el aviso de prueba.'); });
+  }
+
+  function importarTexto(t) {
+    try {
+      var o = JSON.parse(t);
+      if (!o.tareas) throw 0;
+      localStorage.setItem(K, t);
+      S = cargar();
+      cambio();
+      aviso('Copia restaurada');
+    } catch (x) { aviso('Ese archivo o texto no es una copia válida.'); }
   }
 
   /* ---------- Eventos ---------- */
@@ -247,6 +292,7 @@
   hoja2.addEventListener('click', function (e) {
     var i = e.target.id;
     if (e.target === hoja2 || i === 'cerrar2') hoja2.hidden = true;
+    else if (i === 'grest') { var txt = $('rtxt').value.trim(); hoja2.hidden = true; if (txt) importarTexto(txt); }
     else if (i === 'gn') {
       var nom = $('n1').value.trim(), peso = nnum($('n2').value), nota = $('n3').value.trim() === '' ? null : nnum($('n3').value);
       if (!nom || peso == null || peso <= 0 || peso > 100) { alert('Escribe el nombre y un porcentaje entre 0 y 100.'); return; }
@@ -272,14 +318,29 @@
     }
     else if (d.m) { ver = addM(ver, +d.m); pintar(); }
     else if (d.dia) { sel = d.dia; pintar(); }
+    else if (i === 'add-sel') { abrirTarea(null, sel); }
     else if (d.hecha) { S.tareas.forEach(function (t) { if (t.id === d.hecha) t.hecha = true; }); cambio(); }
-    else if (d.del) { if (confirm('¿Quitar esta tarea?')) { S.tareas = S.tareas.filter(function (t) { return t.id !== d.del; }); cambio(); } }
-    else if (d.delc) { if (confirm('¿Borrar esta clase?')) { S.clases = S.clases.filter(function (c) { return c.id !== d.delc; }); edC = null; cambio(); } }
+    else if (e.target.closest && e.target.closest('[data-reab]')) {
+      var rid = e.target.closest('[data-reab]').dataset.reab;
+      S.tareas.forEach(function (t) { if (t.id === rid) t.hecha = false; }); cambio(); aviso('Tarea reactivada');
+    }
+    else if (d.et) {
+      var tx = S.tareas.filter(function (t) { return t.id === d.et; })[0];
+      if (tx) abrirTarea(tx, null);
+    }
+    else if (d.del) {
+      var t0 = S.tareas.filter(function (t) { return t.id === d.del; })[0];
+      if (t0) { S.tareas = S.tareas.filter(function (t) { return t !== t0; }); cambio(); aviso('Tarea quitada', function () { S.tareas.push(t0); }); }
+    }
+    else if (d.delc) {
+      var cdel = S.clases.filter(function (c) { return c.id === d.delc; })[0];
+      if (cdel) { S.clases = S.clases.filter(function (c) { return c !== cdel; }); edC = null; cambio(); aviso('Clase borrada', function () { S.clases.push(cdel); }); }
+    }
     else if (i === 'cancelc') { edC = null; pintar(); }
     else if (i === 'addc') {
       var m = $('cm').value.trim(), ini = $('ci').value, fin = $('cf').value;
-      if (!m || !ini || !fin) { alert('Escribe la materia y las horas de inicio y fin.'); return; }
-      if (fin <= ini) { alert('La hora de fin debe ser después de la de inicio.'); return; }
+      if (!m || !ini || !fin) { aviso('Escribe la materia y las horas de inicio y fin.'); return; }
+      if (fin <= ini) { aviso('La hora de fin debe ser después de la de inicio.'); return; }
       var datos = { materia: m, dia: +$('cd').value, ini: ini, fin: fin, salon: $('cs').value.trim(), prof: $('cp').value.trim(), grupo: $('cg').value.trim(), sem: $('csem').value }, ec2 = S.clases.filter(function (c) { return c.id === edC; })[0];
       if (ec2) {
         var viejo = ec2.materia, semV = ec2.sem; Object.keys(datos).forEach(function (k) { ec2[k] = datos[k]; });
@@ -289,14 +350,28 @@
         }
       } else { datos.id = id(); S.clases.push(datos); }
       edC = null; cambio();
-      if (datos.sem !== S.sem) alert('Clase guardada en ' + S.sems.filter(function (s) { return s.id === datos.sem; })[0].nombre + '. Cambia de semestre en Ajustes › Semestre para verla.');
+      if (datos.sem !== S.sem) aviso('Guardada en ' + S.sems.filter(function (s) { return s.id === datos.sem; })[0].nombre);
     }
     else if (i === 'semadd') { var nn = $('semnew').value.trim() || 'Semestre ' + (S.sems.length + 1), ns = { id: id(), nombre: nn }; S.sems.push(ns); S.sem = ns.id; edC = null; cambio(); }
     else if (i === 'seed') { SEED.forEach(function (r) { S.clases.push({ id: id(), sem: S.sem, materia: r[0], dia: r[1], ini: r[2], fin: r[3], salon: r[4], grupo: r[5], prof: '' }); }); cambio(); }
     else if (i === 'probar') probar();
-    else if (i === 'copiar') { var j = JSON.stringify(S); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(function () { alert('Copia lista. Pégala en una nota o en un chat contigo mismo.'); }, function () { prompt('Copia este texto:', j); }); }
-    else if (i === 'restaurar') { var t = prompt('Pega aquí tu copia de seguridad:'); if (t) { try { var o = JSON.parse(t); if (!o.tareas) throw 0; localStorage.setItem(K, t); S = cargar(); cambio(); } catch (x) { alert('Ese texto no es una copia válida.'); } } }
+    else if (i === 'descargar') {
+      var blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'tareas-charizard-' + hoy() + '.json'; a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      aviso('Archivo descargado');
+    }
+    else if (i === 'importar') { $('file-in').value = ''; $('file-in').click(); }
+    else if (i === 'copiar') { var j = JSON.stringify(S); (navigator.clipboard ? navigator.clipboard.writeText(j) : Promise.reject()).then(function () { aviso('Copia lista en el portapapeles'); }, function () { prompt('Copia este texto:', j); }); }
+    else if (i === 'restaurar') {
+      $('info').innerHTML = '<b>Restaurar copia de seguridad</b><label>Pega aquí el texto de tu copia<input id="rtxt" placeholder="{...}"></label><div class="acc"><button class="sec" id="cerrar2">Cancelar</button><button class="pri" id="grest">Restaurar</button></div>';
+      hoja2.hidden = false;
+    }
     else if (ed && tab === 'ajustes') { edC = ed.dataset.edit; pintar(); $('fh').scrollIntoView(); }
+  });
+  $('file-in').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0]; if (!f) return;
+    var rd = new FileReader(); rd.onload = function () { importarTexto(rd.result); }; rd.readAsText(f);
   });
   $('vista').addEventListener('input', function (e) {
     if (e.target.id !== 'cm' || edC) return;
@@ -321,24 +396,43 @@
     }
     else if (i === 'mega') { S.mega = t.value === 'y' ? 'y' : 'x'; guardar(); }
     else if (i === 'semsel') { S.sem = t.value; edC = null; cambio(); }
-    else if (i === 'semren') { var nm = t.value.trim(); if (nm) { sem().nombre = nm; guardar(); pintar(); } }
+    else if (i === 'semren') { var nm2 = t.value.trim(); if (nm2) { sem().nombre = nm2; guardar(); pintar(); } }
   });
-  var hoja = $('hoja'), form = $('form');
+  var hoja = $('hoja'), form = $('form'), editTarId = null;
   function tipoSel() { $('ldif').hidden = form.tipo.value === 'parcial'; }
   $('tipo').addEventListener('change', tipoSel);
-  $('mas').onclick = function () {
+  function abrirTarea(tx, fechaPre) {
     var ms = materias();
-    if (!ms.length) { alert('Primero agrega tus clases en Ajustes (la tuerca de arriba): de ahí salen tus materias.'); tab = 'ajustes'; pintar(); return; }
-    form.reset(); $('fecha').value = hoy(); tipoSel();
+    if (!ms.length) { aviso('Primero agrega tus clases en Ajustes › Clases.'); tab = 'ajustes'; aj = 'cla'; pintar(); return; }
+    form.reset();
     $('mat').innerHTML = ms.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('');
+    if (tx) {
+      editTarId = tx.id;
+      form.tipo.value = tx.tipo;
+      $('ttl').value = tx.titulo;
+      $('mat').value = tx.materia;
+      $('fecha').value = tx.fecha;
+      $('dif').value = tx.dif || 'media';
+    } else {
+      editTarId = null;
+      $('fecha').value = fechaPre || hoy();
+    }
+    tipoSel();
     hoja.hidden = false;
-  };
-  $('cancelar').onclick = function () { hoja.hidden = true; };
+  }
+  $('mas').onclick = function () { abrirTarea(null, null); };
+  $('cancelar').onclick = function () { editTarId = null; hoja.hidden = true; };
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var tipo = form.tipo.value, f = $('fecha').value, ttl = $('ttl').value.trim();
     if (!ttl || !f) return;
-    S.tareas.push({ id: id(), sem: S.sem, titulo: ttl, materia: $('mat').value, fecha: f, tipo: tipo, dif: tipo === 'parcial' ? '' : $('dif').value, hecha: false });
+    if (editTarId) {
+      var tx = S.tareas.filter(function (t) { return t.id === editTarId; })[0];
+      if (tx) { tx.tipo = tipo; tx.titulo = ttl; tx.materia = $('mat').value; tx.fecha = f; tx.dif = tipo === 'parcial' ? '' : $('dif').value; }
+      editTarId = null;
+    } else {
+      S.tareas.push({ id: id(), sem: S.sem, titulo: ttl, materia: $('mat').value, fecha: f, tipo: tipo, dif: tipo === 'parcial' ? '' : $('dif').value, hecha: false });
+    }
     sel = f; ver = f.slice(0, 7); hoja.hidden = true; cambio();
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (hoja.hidden && hoja2.hidden && tab !== 'ajustes') pintar(); programar(); } });
