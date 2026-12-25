@@ -25,7 +25,7 @@
     d.tareas.forEach(function (t) { if (!t.sem) t.sem = d.sems[0].id; });
     return d;
   }
-  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null, fTar = 'all';
+  var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null, fTar = 'all', simNotas = {};
   function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
   function cambio() { guardar(); pintar(); programar(); }
   function sem() { return S.sems.filter(function (s) { return s.id === S.sem; })[0]; }
@@ -63,11 +63,19 @@
   });
 
   /* ---------- Vistas ---------- */
+  function addDias(f, n) { var p = f.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n); return ymd(d); }
   function vTareas() {
     var todasPend = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
     var pend = fTar === 'all' ? todasPend : todasPend.filter(function (t) { return t.tipo === fTar; });
     var n = todasPend.length, e = mascota(n);
     var h = semLinea() + '<div class="hero"><img src="' + img(e[0]) + '" alt="' + e[1] + '"><div><small>Pendientes</small><div class="big">' + n + '</div><small>' + e[2] + (n ? ' Lo próximo: ' + esc(todasPend[0].titulo) + ' (' + cuando(todasPend[0]).toLowerCase() + ').' : '') + '</small></div></div>';
+    var hd = (new Date().getDay() + 6) % 7;
+    var clHoy = cls().filter(function (c) { return c.dia === hd; }).sort(function (a, b) { return a.ini < b.ini ? -1 : 1; });
+    if (clHoy.length) {
+      h += '<div class="hoy-box"><small>Clases de hoy (' + DIAS[hd] + ')</small>';
+      clHoy.forEach(function (c) { h += '<div class="hoy-cl"><b>' + esc(c.materia) + '</b><span>' + c.ini + '–' + c.fin + (c.salon ? ' · ' + esc(c.salon) : '') + '</span></div>'; });
+      h += '</div>';
+    }
     if (n) {
       h += '<div class="sub">' + [['all', 'Todas (' + n + ')'], ['trabajo', 'Trabajos'], ['parcial', 'Parciales']].map(function (x) {
         return '<button data-ftar="' + x[0] + '" class="' + (fTar === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
@@ -75,9 +83,18 @@
     }
     if (!pend.length) h += '<p class="vacio">' + (n ? 'No hay pendientes de este tipo.' : 'Sin pendientes. Toca + para agregar un trabajo o un parcial.') + '</p>';
     pend.forEach(function (t) {
-      var d = dias(t.fecha);
-      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b>' + (t.nota ? '<p class="nota" style="margin:0 0 6px">' + esc(t.nota) + '</p>' : '') + '<span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
+      var d = dias(t.fecha), subsHtml = '';
+      if (t.subs && t.subs.length) {
+        var doneC = t.subs.filter(function (s) { return s.ok; }).length;
+        subsHtml = '<div class="pbar" style="margin:6px 0"><div class="pfill" style="width:' + Math.round((doneC / t.subs.length) * 100) + '%"></div></div><div class="subs">';
+        t.subs.forEach(function (s, idx) {
+          subsHtml += '<button class="sub-i' + (s.ok ? ' ok' : '') + '" data-subt="' + t.id + ':' + idx + '"><i>' + (s.ok ? '✓' : '') + '</i><span>' + esc(s.t) + '</span></button>';
+        });
+        subsHtml += '</div>';
+      }
+      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b>' + (t.nota ? '<p class="nota" style="margin:0 0 6px">' + esc(t.nota) + '</p>' : '') + subsHtml + '<span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-posp="' + t.id + '">+1 día</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
     });
+    if (n) h += '<div class="btns" style="margin-top:14px"><button class="sec" id="copiar-pend">Copiar lista de pendientes</button></div>';
     var hs = tars().filter(function (t) { return t.hecha; });
     if (hs.length) {
       h += '<h2>Hechas</h2>';
@@ -134,9 +151,13 @@
   function comps(m) { return S.notas[nkey(m)] || []; }
   function nnum(t) { var v = parseFloat(String(t).replace(',', '.')); return isNaN(v) ? null : v; }
   function f2(x) { return (Math.round(x * 100) / 100).toFixed(2).replace('.', ','); }
-  function nres(m) {
+  function nres(m, usarSim) {
     var r = { acum: 0, reg: 0, pend: 0, F: S.nc.final }, tope = 100 - S.nc.final;
-    comps(m).forEach(function (c) { r.reg += c.peso; if (c.nota != null) r.acum += c.nota * c.peso / 100; else r.pend += c.peso; });
+    comps(m).forEach(function (c) {
+      var nt = c.nota != null ? c.nota : (usarSim && simNotas[c.id] != null ? simNotas[c.id] : null);
+      r.reg += c.peso;
+      if (nt != null) r.acum += nt * c.peso / 100; else r.pend += c.peso;
+    });
     r.falta = Math.max(0, tope - r.reg); r.sinCalificar = r.pend + r.falta; r.need = (S.nc.min - r.acum) / (r.F / 100); r.tope = tope;
     return r;
   }
@@ -158,16 +179,24 @@
       });
       return h;
     }
-    var r = nres(nm), v = veredicto(r), L = comps(nm);
-    h += '<button class="atras" id="nback">‹ Notas</button><div class="cobro">' + chip(nm) + '<div class="nbig">' + v[0] + '</div><span class="suave">' + v[1] + '</span></div>';
-    h += '<div class="fila"><span class="suave">Llevas acumulado</span><b>' + f2(r.acum) + '</b></div><div class="fila"><span class="suave">Porcentaje registrado</span><span>' + r.reg + ' de ' + r.tope + ' %</span></div>';
+    var r = nres(nm, true), v = veredicto(r), L = comps(nm);
+    var haySim = L.some(function (c) { return c.nota == null && simNotas[c.id] != null; });
+    h += '<button class="atras" id="nback">‹ Notas</button><div class="cobro">' + chip(nm) + (haySim ? '<span class="suave">Simulación activa</span>' : '') + '<div class="nbig">' + v[0] + '</div><span class="suave">' + v[1] + '</span></div>';
+    h += '<div class="fila"><span class="suave">' + (haySim ? 'Acumulado simulado' : 'Llevas acumulado') + '</span><b>' + f2(r.acum) + '</b></div><div class="fila"><span class="suave">Porcentaje registrado</span><span>' + r.reg + ' de ' + r.tope + ' %</span></div>';
     if (r.reg > r.tope) h += '<p class="nota neg">Tus porcentajes suman más del ' + r.tope + ' %. Revisa los valores.</p>';
-    else if (r.sinCalificar > 0) h += '<p class="nota">Aún falta calificar o registrar el ' + r.sinCalificar + ' % del ' + r.tope + ' %. Lo que saques ahí baja lo que necesitas en el final.</p>';
+    else if (r.sinCalificar > 0) h += '<p class="nota">Aún falta calificar o registrar el ' + r.sinCalificar + ' % del ' + r.tope + ' %. Puedes escribir notas de prueba abajo sin guardarlas.</p>';
     h += '<h2>Notas</h2>';
     if (!L.length) h += '<p class="vacio">Agrega tus parciales, trabajos y demás con su porcentaje.</p>';
-    L.forEach(function (c) { h += '<div class="mov" data-nedit="' + c.id + '"><div><p>' + esc(c.nombre) + '</p><small class="suave">' + c.peso + ' % del total</small></div><b class="' + (c.nota == null ? 'suave' : '') + '">' + (c.nota == null ? 'Sin nota' : f2(c.nota)) + '</b></div>'; });
+    L.forEach(function (c) {
+      if (c.nota == null) {
+        var sv = simNotas[c.id] != null ? String(simNotas[c.id]).replace('.', ',') : '';
+        h += '<div class="mov"><div data-nedit="' + c.id + '"><p>' + esc(c.nombre) + '</p><small class="suave">' + c.peso + ' % · toca para editar</small></div><input class="sim-in" data-sim="' + c.id + '" inputmode="decimal" placeholder="Sim." value="' + sv + '"></div>';
+      } else {
+        h += '<div class="mov" data-nedit="' + c.id + '"><div><p>' + esc(c.nombre) + '</p><small class="suave">' + c.peso + ' % del total</small></div><b>' + f2(c.nota) + '</b></div>';
+      }
+    });
     h += '<div class="mov"><div><p>Examen final</p><small class="suave">' + r.F + ' % del total</small></div><b class="' + (r.need > 0 && r.need <= S.nc.max ? 'pos' : 'suave') + '">' + (r.need <= 0 ? '—' : f2(r.need)) + '</b></div>';
-    h += '<div class="btns"><button class="pri" id="nadd">Agregar nota</button></div>';
+    h += '<div class="btns"><button class="pri" id="nadd">Agregar nota</button>' + (haySim ? '<button class="sec" id="nsim-clr">Limpiar simulación</button>' : '') + '</div>';
     return h;
   }
   function abrirN(cid) {
@@ -327,6 +356,21 @@
     else if (d.ftar) { fTar = d.ftar; pintar(); }
     else if (d.dia) { sel = d.dia; pintar(); }
     else if (i === 'add-sel') { abrirTarea(null, sel); }
+    else if (i === 'nsim-clr') { simNotas = {}; pintar(); }
+    else if (i === 'copiar-pend') {
+      var lst = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+      var txt = 'Pendientes (' + sem().nombre + '):\n' + lst.map(function (t) { return '• [' + t.materia + '] ' + t.titulo + ' — ' + t.fecha; }).join('\n');
+      (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { aviso('Lista copiada'); }, function () { prompt('Copia tu lista:', txt); });
+    }
+    else if (e.target.closest && e.target.closest('[data-subt]')) {
+      var sp2 = e.target.closest('[data-subt]').dataset.subt.split(':');
+      var ts = S.tareas.filter(function (t) { return t.id === sp2[0]; })[0];
+      if (ts && ts.subs && ts.subs[+sp2[1]]) { ts.subs[+sp2[1]].ok = !ts.subs[+sp2[1]].ok; guardar(); pintar(); }
+    }
+    else if (d.posp) {
+      var tp = S.tareas.filter(function (t) { return t.id === d.posp; })[0];
+      if (tp) { tp.fecha = addDias(tp.fecha < hoy() ? hoy() : tp.fecha, 1); cambio(); aviso('Movida a ' + larga(tp.fecha)); }
+    }
     else if (d.hecha) { S.tareas.forEach(function (t) { if (t.id === d.hecha) t.hecha = true; }); cambio(); }
     else if (e.target.closest && e.target.closest('[data-reab]')) {
       var rid = e.target.closest('[data-reab]').dataset.reab;
@@ -382,6 +426,15 @@
     var rd = new FileReader(); rd.onload = function () { importarTexto(rd.result); }; rd.readAsText(f);
   });
   $('vista').addEventListener('input', function (e) {
+    if (e.target.dataset && e.target.dataset.sim) {
+      var sid = e.target.dataset.sim, v = e.target.value.trim() === '' ? null : nnum(e.target.value);
+      if (v != null && v >= 0 && v <= S.nc.max) simNotas[sid] = v; else delete simNotas[sid];
+      var focused = sid;
+      pintar();
+      var el = document.querySelector('[data-sim="' + focused + '"]');
+      if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      return;
+    }
     if (e.target.id !== 'cm' || edC) return;
     var l = S.clases.filter(function (c) { return c.sem === $('csem').value && c.materia === e.target.value; });
     if (l.length) { var c = l[l.length - 1]; $('ci').value = c.ini; $('cf').value = c.fin; $('cs').value = c.salon || ''; $('cp').value = c.prof || ''; $('cg').value = c.grupo || ''; }
@@ -422,6 +475,7 @@
       $('fecha').value = tx.fecha;
       $('dif').value = tx.dif || 'media';
       $('tnota').value = tx.nota || '';
+      $('tsubs').value = (tx.subs || []).map(function (s) { return s.t; }).join(', ');
     } else {
       editTarId = null;
       $('fecha').value = fechaPre || hoy();
@@ -434,13 +488,18 @@
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var tipo = form.tipo.value, f = $('fecha').value, ttl = $('ttl').value.trim(), nota = $('tnota').value.trim();
+    var rawSubs = $('tsubs').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
     if (!ttl || !f) return;
     if (editTarId) {
       var tx = S.tareas.filter(function (t) { return t.id === editTarId; })[0];
-      if (tx) { tx.tipo = tipo; tx.titulo = ttl; tx.materia = $('mat').value; tx.fecha = f; tx.dif = tipo === 'parcial' ? '' : $('dif').value; tx.nota = nota; }
+      if (tx) {
+        var oldMap = {}; (tx.subs || []).forEach(function (s) { oldMap[s.t] = s.ok; });
+        tx.tipo = tipo; tx.titulo = ttl; tx.materia = $('mat').value; tx.fecha = f; tx.dif = tipo === 'parcial' ? '' : $('dif').value; tx.nota = nota;
+        tx.subs = rawSubs.map(function (t) { return { t: t, ok: !!oldMap[t] }; });
+      }
       editTarId = null;
     } else {
-      S.tareas.push({ id: id(), sem: S.sem, titulo: ttl, materia: $('mat').value, fecha: f, tipo: tipo, dif: tipo === 'parcial' ? '' : $('dif').value, nota: nota, hecha: false });
+      S.tareas.push({ id: id(), sem: S.sem, titulo: ttl, materia: $('mat').value, fecha: f, tipo: tipo, dif: tipo === 'parcial' ? '' : $('dif').value, nota: nota, subs: rawSubs.map(function (t) { return { t: t, ok: false }; }), hecha: false });
     }
     sel = f; ver = f.slice(0, 7); hoja.hidden = true; cambio();
   });
