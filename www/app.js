@@ -12,7 +12,7 @@
   function dias(f) { var a = f.split('-'), h = hoy().split('-'); return Math.round((new Date(+a[0], a[1] - 1, +a[2]) - new Date(+h[0], h[1] - 1, +h[2])) / 864e5); }
   function larga(f) { return +f.slice(8) + ' de ' + MESES[+f.slice(5, 7) - 1]; }
   function hmin(t) { var p = t.split(':'); return +p[0] * 60 + +p[1]; }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function id() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function cargar() {
     var d = null; try { d = JSON.parse(localStorage.getItem(K)); } catch (e) {}
@@ -113,7 +113,7 @@
       var f = ver + '-' + p2(d), dots = T.filter(function (t) { return t.fecha === f; }).slice(0, 3).map(function (t) { return '<s class="' + (t.hecha ? 'h' : t.tipo === 'parcial' ? 'p' : '') + '"></s>'; }).join('');
       h += '<button class="dia' + (f === hoy() ? ' hoy' : '') + (f === sel ? ' sel' : '') + '" data-dia="' + f + '">' + d + '<em>' + dots + '</em></button>';
     }
-    h += '</div><p class="nota"><span style="color:var(--mor)">●</span> trabajo &nbsp; <span class="neg">●</span> parcial &nbsp; <span class="suave">●</span> hecha</p>';
+    h += '</div><p class="nota"><span style="color:var(--accent)">●</span> trabajo &nbsp; <span class="neg">●</span> parcial &nbsp; <span class="suave">●</span> hecha</p>';
     h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:16px"><h2>' + larga(sel) + '</h2><button class="sec" id="add-sel" style="padding:7px 14px;font-size:.85rem">+ Agregar aquí</button></div>';
     var l = T.filter(function (t) { return t.fecha === sel; });
     if (!l.length) h += '<p class="vacio">Nada para este día.</p>';
@@ -175,7 +175,7 @@
       ms.forEach(function (m) {
         var r = nres(m), t = comps(m).length ? 'Llevas ' + f2(r.acum) + ' · ' + (r.need <= 0 ? 'Ya aprobaste' : r.need > S.nc.max ? 'No alcanza por ahora' : 'Final: ' + (r.sinCalificar > 0 ? 'máx. ' : '') + f2(r.need)) : 'Sin notas todavía';
         var pctA = Math.min(100, Math.round((r.acum / S.nc.max) * 100)), pctMin = Math.min(100, Math.round((S.nc.min / S.nc.max) * 100));
-        h += '<button class="menu" data-nm="' + esc(m) + '"><span style="flex:1;padding-right:10px">' + chip(m) + '<small style="display:block;margin-top:6px">' + t + '</small><div class="pbar"><div class="pfill" style="width:' + pctA + '%;background:' + (r.acum >= S.nc.min ? 'var(--verde)' : 'var(--mor)') + '"></div><span class="pmark" style="left:' + pctMin + '%"></span></div></span><i>›</i></button>';
+        h += '<button class="menu" data-nm="' + esc(m) + '"><span style="flex:1;padding-right:10px">' + chip(m) + '<small style="display:block;margin-top:6px">' + t + '</small><div class="pbar"><div class="pfill" style="width:' + pctA + '%;background:' + (r.acum >= S.nc.min ? 'var(--verde)' : 'var(--accent)') + '"></div><span class="pmark" style="left:' + pctMin + '%"></span></div></span><i>›</i></button>';
       });
       return h;
     }
