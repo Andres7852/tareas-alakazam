@@ -2,7 +2,7 @@
   var K = 'tareas-v1', MESES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
   var DIAS = ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'], COLORES = ['#6FA8FF','#FFD24A','#6FE0A8','#FF7A80','#C9A0FF','#FFB067','#5FD6E0'];
   var TONOS = { 'default': 'Predeterminado del celular', suave: 'Suave', campana: 'Campana', fantasma: 'Fantasma' };
-  var HORAS = ['6-8','8-10','10-12','12-2','2-4','4-6','6-8','8-10'], PXH = 36, AJ = { sem: 'Semestre', cla: 'Clases', not: 'Notas', mas: 'Mascota', avi: 'Avisos', cop: 'Copia de seguridad' };
+  var HORAS = ['6-8','8-10','10-12','12-2','2-4','4-6','6-8','8-10'], PXH = 36, AJ = { sem: 'Semestre', cla: 'Clases', not: 'Notas', pom: 'Pomodoro', mas: 'Mascota', avi: 'Avisos', cop: 'Copia de seguridad' };
   var SEED = [['Ecuaciones diferenciales',2,'10:00','12:00','5-305','2'],['Ecuaciones diferenciales',4,'10:00','12:00','5-209','2'],['Análisis numérico',2,'12:00','14:00','14-203','62'],['Análisis numérico',4,'12:00','14:00','14-203','62'],['Formulación y evaluación de proyectos',1,'08:00','10:00','5-213','406'],['Formulación y evaluación de proyectos',3,'08:00','10:00','5-207','406'],['Validación y verificación de software',1,'10:00','12:00','14-207','61'],['Validación y verificación de software',3,'10:00','12:00','12-301','61'],['Desarrollo de aplicaciones móviles',0,'18:00','22:00','14-206','61'],['Redes y comunicaciones IP',3,'14:00','18:00','14-115','63'],['Libre elección: Comunicación asertiva',1,'12:00','14:00','15-305','2']];
   var $ = function (id) { return document.getElementById(id); };
   function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -19,6 +19,8 @@
     d = d && d.tareas ? d : { tareas: [] };
     d.clases = d.clases || []; d.dias = Object.assign({ alta: 7, media: 3, baja: 1, parcial: 3 }, d.dias || {});
     d.notas = d.notas || {}; d.nc = Object.assign({ final: 25, min: 3, max: 5 }, d.nc || {}); d.umb = Object.assign({ a: 3, b: 7 }, d.umb || {}); d.avisos = d.avisos !== false; d.tono = TONOS[d.tono] ? d.tono : 'default'; d.shiny = !!d.shiny; d.mega = d.mega === 'y' ? 'y' : 'x';
+    d.pomo = Object.assign({ work: 25, brk: 5, lbrk: 15, autoBrk: false, total: 0, log: [] }, d.pomo || {});
+    if (!Array.isArray(d.pomo.log)) d.pomo.log = [];
     if (!d.sems || !d.sems.length) { d.sems = [{ id: 's1', nombre: 'Semestre actual' }]; d.sem = 's1'; }
     if (!d.sems.some(function (s) { return s.id === d.sem; })) d.sem = d.sems[0].id;
     d.clases.forEach(function (c) { if (!c.sem) c.sem = d.sems[0].id; });
@@ -26,6 +28,7 @@
     return d;
   }
   var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null, fTar = 'all', simNotas = {};
+  var pMode = 'work', pRun = false, pEnd = 0, pRem = S.pomo.work * 60, pTaskId = '', pCycle = 1, pTick = null;
   function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
   function cambio() { guardar(); pintar(); programar(); }
   function sem() { return S.sems.filter(function (s) { return s.id === S.sem; })[0]; }
@@ -68,7 +71,9 @@
     var todasPend = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
     var pend = fTar === 'all' ? todasPend : todasPend.filter(function (t) { return t.tipo === fTar; });
     var n = todasPend.length, e = mascota(n);
-    var h = semLinea() + '<div class="hero"><img src="' + img(e[0]) + '" alt="' + e[1] + '"><div><small>Pendientes</small><div class="big">' + n + '</div><small>' + e[2] + (n ? ' Lo próximo: ' + esc(todasPend[0].titulo) + ' (' + cuando(todasPend[0]).toLowerCase() + ').' : '') + '</small></div></div>';
+    var todasSem = tars(), hechasSem = todasSem.filter(function (t) { return t.hecha; }).length;
+    var pctSem = todasSem.length ? Math.round((hechasSem / todasSem.length) * 100) : 0;
+    var h = semLinea() + '<div class="hero"><img src="' + img(e[0]) + '" alt="' + e[1] + '"><div style="flex:1"><small>Pendientes</small><div class="big">' + n + '</div><div class="pbar" style="margin:4px 0 6px"><div class="pfill" style="width:' + pctSem + '%"></div></div><small>' + e[2] + (todasSem.length ? ' · ' + hechasSem + '/' + todasSem.length + ' del semestre (' + pctSem + '%)' : '') + (n ? ' · Próximo: ' + esc(todasPend[0].titulo) + ' (' + cuando(todasPend[0]).toLowerCase() + ').' : '') + '</small></div></div>';
     var hd = (new Date().getDay() + 6) % 7;
     var clHoy = cls().filter(function (c) { return c.dia === hd; }).sort(function (a, b) { return a.ini < b.ini ? -1 : 1; });
     if (clHoy.length) {
@@ -92,7 +97,7 @@
         });
         subsHtml += '</div>';
       }
-      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b>' + (t.nota ? '<p class="nota" style="margin:0 0 6px">' + esc(t.nota) + '</p>' : '') + subsHtml + '<span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-posp="' + t.id + '">+1 día</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
+      h += '<div class="cobro">' + chip(t.materia) + '<span class="suave">' + etiqueta(t) + '</span><b>' + esc(t.titulo) + '</b>' + (t.nota ? '<p class="nota" style="margin:0 0 6px">' + esc(t.nota) + '</p>' : '') + subsHtml + '<span class="' + (d < 0 ? 'neg' : 'suave') + '">' + cuando(t) + '</span><div class="btns"><button class="pri" data-hecha="' + t.id + '">Hecha</button><button class="sec" data-foco="' + t.id + '">Foco</button><button class="sec" data-posp="' + t.id + '">+1 día</button><button class="sec" data-et="' + t.id + '">Editar</button><button class="sec" data-del="' + t.id + '">Quitar</button></div></div>';
     });
     if (n) h += '<div class="btns" style="margin-top:14px"><button class="sec" id="copiar-pend">Copiar lista de pendientes</button></div>';
     var hs = tars().filter(function (t) { return t.hecha; });
@@ -204,11 +209,116 @@
     $('info').innerHTML = '<b>' + (c ? 'Editar' : 'Nueva nota') + ' · ' + esc(nm) + '</b><label>Nombre<input id="n1" placeholder="Parcial 1" value="' + esc(c ? c.nombre : '') + '"></label><label>Porcentaje del total (%)<input id="n2" inputmode="decimal" placeholder="15" value="' + (c ? c.peso : '') + '"></label><label>Nota (vacía si aún no la tienes)<input id="n3" inputmode="decimal" placeholder="3,5" value="' + (c && c.nota != null ? String(c.nota).replace('.', ',') : '') + '"></label><div class="acc">' + (c ? '<button class="sec" id="bn">Borrar</button>' : '') + '<button class="sec" id="cerrar2">Cancelar</button><button class="pri" id="gn">Guardar</button></div>';
     hoja2.hidden = false;
   }
+  /* ---------- Pomodoro ---------- */
+  function pDur(m) { return Math.max(1, +(m === 'work' ? S.pomo.work : m === 'brk' ? S.pomo.brk : S.pomo.lbrk) || 25) * 60; }
+  function pFmt(s) { s = Math.max(0, Math.round(s)); return p2(Math.floor(s / 60)) + ':' + p2(s % 60); }
+  function pHoy() { return S.pomo.log.filter(function (x) { return x.f === hoy(); }); }
+  function pCancelNotif() {
+    var ln = LN(); if (!ln) return;
+    ln.cancel({ notifications: [{ id: 88888 }] }).catch(function () {});
+  }
+  function pSchedNotif(ms) {
+    var ln = LN(); if (!ln || !S.avisos) return;
+    permiso(ln, true).then(function (p) {
+      if (p.display !== 'granted') return;
+      return canales(ln).then(function () {
+        var title = pMode === 'work' ? '¡Pomodoro completado!' : '¡Descanso terminado!';
+        var tk = S.tareas.filter(function (t) { return t.id === pTaskId; })[0];
+        var body = pMode === 'work' ? (tk ? 'Bien hecho con «' + tk.titulo + '». Hora de descansar.' : 'Hora de tomar un descanso.') : 'Volvamos a enfocarnos.';
+        return ln.schedule({ notifications: [{ id: 88888, title: title, body: body, channelId: 'tono-' + S.tono, smallIcon: 'ic_stat_charizard', schedule: { at: new Date(ms), allowWhileIdle: true } }] });
+      });
+    }).catch(function () {});
+  }
+  function pSetMode(m, keepRun) {
+    if (!keepRun) pStop(false);
+    pMode = m; pRem = pDur(m);
+    if (tab === 'pomo') pintar();
+  }
+  function pStop(reset) {
+    pRun = false; pEnd = 0; clearInterval(pTick); pTick = null; pCancelNotif();
+    if (reset) pRem = pDur(pMode);
+  }
+  function pFinish() {
+    pStop(false);
+    try { if (navigator.vibrate) navigator.vibrate([120, 80, 120]); } catch (e) {}
+    if (pMode === 'work') {
+      S.pomo.total += 1;
+      S.pomo.log.push({ f: hoy(), min: S.pomo.work, tid: pTaskId || '' });
+      if (S.pomo.log.length > 400) S.pomo.log = S.pomo.log.slice(-400);
+      guardar();
+      var next = pCycle >= 4 ? 'lbrk' : 'brk';
+      pCycle = pCycle >= 4 ? 1 : pCycle + 1;
+      aviso('¡Sesión completada! Toca descansar.');
+      pMode = next; pRem = pDur(next);
+      if (S.pomo.autoBrk) pStart();
+    } else {
+      aviso('Descanso terminado. ¡A darle!');
+      pMode = 'work'; pRem = pDur('work');
+    }
+    if (tab === 'pomo') pintar();
+  }
+  function pUpdateDom() {
+    if (tab !== 'pomo') return;
+    var rem = pRun ? Math.max(0, Math.ceil((pEnd - Date.now()) / 1000)) : pRem;
+    var total = pDur(pMode), circ = 2 * Math.PI * 98;
+    var tm = $('pomo-time'), ring = $('pomo-prog');
+    if (tm) tm.textContent = pFmt(rem);
+    if (ring) ring.style.strokeDashoffset = (circ * (1 - Math.max(0, Math.min(1, rem / total)))).toFixed(2);
+  }
+  function pStart() {
+    if (pRun) return;
+    if (pRem <= 0) pRem = pDur(pMode);
+    pRun = true; pEnd = Date.now() + pRem * 1000;
+    pSchedNotif(pEnd);
+    clearInterval(pTick);
+    pTick = setInterval(function () {
+      if (!pRun) return;
+      var rem = Math.ceil((pEnd - Date.now()) / 1000);
+      if (rem <= 0) pFinish();
+      else { pRem = rem; pUpdateDom(); }
+    }, 500);
+    if (tab === 'pomo') pintar();
+  }
+  function vPomo() {
+    var rem = pRun ? Math.max(0, Math.ceil((pEnd - Date.now()) / 1000)) : pRem;
+    var total = pDur(pMode), circ = 2 * Math.PI * 98, off = (circ * (1 - Math.max(0, Math.min(1, rem / total)))).toFixed(2);
+    var pend = tars().filter(function (t) { return !t.hecha; }).sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; });
+    if (pTaskId && !pend.some(function (t) { return t.id === pTaskId; })) pTaskId = '';
+    var sp = pMode === 'work' ? (pRun ? 10034 : 6) : 4;
+    if (pMode === 'work' && S.mega === 'y' && pRun) sp = 10035;
+    var hoyL = pHoy(), minHoy = hoyL.reduce(function (a, x) { return a + (x.min || 0); }, 0);
+    var lbl = pMode === 'work' ? (pRun ? 'Enfocado…' : 'Listo para enfocar') : pMode === 'brk' ? 'Descanso corto' : 'Descanso largo';
+    var h = '<div class="sub">' + [['work', 'Enfoque'], ['brk', 'Corto ' + S.pomo.brk + 'm'], ['lbrk', 'Largo ' + S.pomo.lbrk + 'm']].map(function (x) {
+      return '<button data-pmode="' + x[0] + '" class="' + (pMode === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
+    }).join('') + '</div>';
+    h += '<div class="pomo-wrap"><div class="pomo-ring' + (pMode !== 'work' ? ' brk' : '') + '"><svg viewBox="0 0 224 224"><circle class="track" cx="112" cy="112" r="98"/><circle id="pomo-prog" class="prog" cx="112" cy="112" r="98" stroke-dasharray="' + circ.toFixed(2) + '" stroke-dashoffset="' + off + '"/></svg><div class="pomo-center"><img src="' + img(sp) + '" alt="Charizard"><div id="pomo-time" class="pomo-time">' + pFmt(rem) + '</div><div class="pomo-lbl">' + lbl + '</div></div></div>';
+    h += '<div class="pomo-dots" title="Ciclo de 4 sesiones">' + [1, 2, 3, 4].map(function (k) { return '<i class="' + (k < pCycle || (k === pCycle && pMode === 'work' && pRun) ? 'on' : '') + '"></i>'; }).join('') + '</div>';
+    h += '<div class="btns" style="justify-content:center;margin-top:4px"><button class="pri" id="pomo-tog" style="min-width:130px">' + (pRun ? 'Pausar' : 'Iniciar') + '</button><button class="sec" id="pomo-rst">Reiniciar</button><button class="sec" id="pomo-skp">Saltar</button></div></div>';
+    h += '<div class="cobro" style="margin-top:14px"><label>Tarea vinculada (opcional)<select id="pomo-task"><option value="">Sin tarea vinculada</option>' + pend.map(function (t) { return '<option value="' + t.id + '"' + (t.id === pTaskId ? ' selected' : '') + '>' + esc(t.materia) + ' · ' + esc(t.titulo) + '</option>'; }).join('') + '</select></label></div>';
+    h += '<div class="pomo-stats"><div class="pomo-stat"><b>' + hoyL.length + '</b><small>Sesiones hoy</small></div><div class="pomo-stat"><b>' + minHoy + ' min</b><small>Enfoque hoy</small></div></div>';
+    var days7 = [], maxM = 25;
+    for (var k7 = 6; k7 >= 0; k7--) {
+      var f7 = addDias(hoy(), -k7);
+      var m7 = S.pomo.log.filter(function (x) { return x.f === f7; }).reduce(function (a, x) { return a + (x.min || 0); }, 0);
+      if (m7 > maxM) maxM = m7;
+      var pd = f7.split('-'), lbl7 = DIAS[(new Date(+pd[0], +pd[1] - 1, +pd[2]).getDay() + 6) % 7].slice(0, 1);
+      days7.push({ l: lbl7, m: m7, hoy: k7 === 0 });
+    }
+    var bars7 = days7.map(function (d7, idx) {
+      var bh = d7.m > 0 ? Math.max(8, Math.round((d7.m / maxM) * 74)) : 3;
+      var x = 10 + idx * 40, y = 84 - bh;
+      return '<rect x="' + x + '" y="' + y + '" width="26" height="' + bh + '" rx="6" fill="' + (d7.m > 0 ? 'var(--accent)' : 'var(--linea)') + '" opacity="' + (d7.hoy ? '1' : '0.72') + '"/><text x="' + (x + 13) + '" y="99" text-anchor="middle" fill="var(--suave)" font-size="10">' + d7.l + '</text>' + (d7.m > 0 ? '<text x="' + (x + 13) + '" y="' + (y - 4) + '" text-anchor="middle" fill="var(--texto)" font-size="9">' + d7.m + '</text>' : '');
+    }).join('');
+    h += '<div class="cobro" style="margin-top:12px"><small class="suave" style="font-weight:600">Enfoque últimos 7 días (min)</small><svg viewBox="0 0 286 106" style="width:100%;height:106px;display:block;margin-top:6px">' + bars7 + '</svg></div>';
+    h += '<p class="nota" style="text-align:center;margin-top:10px">Total histórico: ' + S.pomo.total + (S.pomo.total === 1 ? ' sesión' : ' sesiones') + ' · Ajusta los tiempos en Ajustes › Pomodoro.</p>';
+    return h;
+  }
+
   function atras() { return '<button class="atras" data-aj="">‹ Ajustes</button>'; }
   function vAjustes() {
     if (!aj) {
       var f = function (k, t, sub) { return '<button class="menu" data-aj="' + k + '"><span><b>' + t + '</b><small>' + sub + '</small></span><i>›</i></button>'; };
-      return f('sem', 'Semestre', esc(sem().nombre) + ' · ' + materias().length + ' materias') + f('cla', 'Clases', cls().length + ' clases en este semestre') + f('not', 'Notas', 'Final ' + S.nc.final + ' % · aprobar con ' + f2(S.nc.min)) + f('mas', 'Mascota', (S.mega === 'y' ? 'Mega Charizard Y' : 'Mega Charizard X') + (S.shiny ? ' · shiny' : '')) + f('avi', 'Avisos', S.avisos ? 'Activados · 12:00' : 'Desactivados') + f('cop', 'Copia de seguridad', 'Guardar o restaurar tus datos');
+      return f('sem', 'Semestre', esc(sem().nombre) + ' · ' + materias().length + ' materias') + f('cla', 'Clases', cls().length + ' clases en este semestre') + f('not', 'Notas', 'Final ' + S.nc.final + ' % · aprobar con ' + f2(S.nc.min)) + f('pom', 'Pomodoro', S.pomo.work + '/' + S.pomo.brk + '/' + S.pomo.lbrk + ' min') + f('mas', 'Mascota', (S.mega === 'y' ? 'Mega Charizard Y' : 'Mega Charizard X') + (S.shiny ? ' · shiny' : '')) + f('avi', 'Avisos', S.avisos ? 'Activados · 12:00' : 'Desactivados') + f('cop', 'Copia de seguridad', 'Guardar o restaurar tus datos');
     }
     var h = atras();
     if (aj === 'sem') {
@@ -232,6 +342,10 @@
       h += '<div class="btns"><button class="pri" id="addc">' + (ec.id ? 'Guardar cambios' : 'Agregar clase') + '</button>' + (ec.id ? '<button class="sec" id="cancelc">Cancelar</button>' : '') + '</div>';
     } else if (aj === 'not') {
       h += '<div class="grid" style="grid-template-columns:1fr 1fr 1fr"><label>Examen final (%)<input data-nc="final" inputmode="decimal" value="' + S.nc.final + '"></label><label>Para aprobar<input data-nc="min" inputmode="decimal" value="' + String(S.nc.min).replace('.', ',') + '"></label><label>Nota máxima<input data-nc="max" inputmode="decimal" value="' + String(S.nc.max).replace('.', ',') + '"></label></div><p class="nota">El resto del porcentaje (' + (100 - S.nc.final) + ' %) es lo que sumas con tus parciales, trabajos y demás. Estos valores aplican a todas las materias.</p>';
+    } else if (aj === 'pom') {
+      h += '<div class="grid" style="grid-template-columns:1fr 1fr 1fr"><label>Enfoque (min)<input data-pm="work" inputmode="numeric" value="' + S.pomo.work + '"></label><label>Descanso corto<input data-pm="brk" inputmode="numeric" value="' + S.pomo.brk + '"></label><label>Descanso largo<input data-pm="lbrk" inputmode="numeric" value="' + S.pomo.lbrk + '"></label></div>';
+      h += '<label class="chk"><input type="checkbox" id="pauto"' + (S.pomo.autoBrk ? ' checked' : '') + '> Iniciar descanso automáticamente</label>';
+      h += '<p class="nota">Recibirás una notificación cuando termine el temporizador, incluso si minimizas la app (si tienes los avisos activados).</p>';
     } else if (aj === 'mas') {
       h += '<label class="chk"><input type="checkbox" id="shiny"' + (S.shiny ? ' checked' : '') + '> Versión shiny</label><label>Megaevolución de Charizard<select id="mega"><option value="x"' + (S.mega === 'x' ? ' selected' : '') + '>Mega Charizard X</option><option value="y"' + (S.mega === 'y' ? ' selected' : '') + '>Mega Charizard Y</option></select></label>';
       h += '<h2>Cambio de mascota según tus pendientes</h2><div class="grid" style="grid-template-columns:1fr 1fr"><label>Charizard hasta<input data-um="a" inputmode="numeric" value="' + S.umb.a + '"></label><label>Charmeleon hasta<input data-um="b" inputmode="numeric" value="' + S.umb.b + '"></label></div>';
@@ -247,10 +361,10 @@
   }
   function pintar() {
     document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === tab); });
-    $('titulo').textContent = tab === 'ajustes' && aj ? AJ[aj] : { tareas: 'Tareas', cal: 'Calendario', horario: 'Horario', notas: 'Notas', ajustes: 'Ajustes' }[tab];
-    $('mas').hidden = tab === 'horario' || tab === 'ajustes' || tab === 'notas';
+    $('titulo').textContent = tab === 'ajustes' && aj ? AJ[aj] : { tareas: 'Tareas', cal: 'Calendario', horario: 'Horario', notas: 'Notas', pomo: 'Pomodoro', ajustes: 'Ajustes' }[tab];
+    $('mas').hidden = tab === 'horario' || tab === 'ajustes' || tab === 'notas' || tab === 'pomo';
     var y = window.scrollY;
-    $('vista').innerHTML = { tareas: vTareas, cal: vCal, horario: vHorario, notas: vNotas, ajustes: vAjustes }[tab]();
+    $('vista').innerHTML = { tareas: vTareas, cal: vCal, horario: vHorario, notas: vNotas, pomo: vPomo, ajustes: vAjustes }[tab]();
     window.scrollTo(0, y);
   }
 
@@ -286,7 +400,7 @@
     cola = cola.then(function () {
       return permiso(ln, S.avisos).then(function (p) {
         return ln.getPending().then(function (pe) {
-          var ids = (pe.notifications || []).filter(function (n) { return n.id !== 99999; }).map(function (n) { return { id: n.id }; });
+          var ids = (pe.notifications || []).filter(function (n) { return n.id !== 99999 && n.id !== 88888; }).map(function (n) { return { id: n.id }; });
           return ids.length ? ln.cancel({ notifications: ids }) : null;
         }).then(function () {
           if (!S.avisos || p.display !== 'granted') return null;
@@ -353,7 +467,12 @@
       hoja2.hidden = false;
     }
     else if (d.m) { ver = addM(ver, +d.m); pintar(); }
+    else if (d.pmode) { pSetMode(d.pmode, false); }
+    else if (i === 'pomo-tog') { if (pRun) { pRem = Math.max(0, Math.ceil((pEnd - Date.now()) / 1000)); pStop(false); pintar(); } else pStart(); }
+    else if (i === 'pomo-rst') { pStop(true); pintar(); }
+    else if (i === 'pomo-skp') { pStop(false); pMode = pMode === 'work' ? (pCycle >= 4 ? 'lbrk' : 'brk') : 'work'; pRem = pDur(pMode); pintar(); }
     else if (d.ftar) { fTar = d.ftar; pintar(); }
+    else if (d.foco) { pTaskId = d.foco; tab = 'pomo'; pintar(); window.scrollTo(0, 0); }
     else if (d.dia) { sel = d.dia; pintar(); }
     else if (i === 'add-sel') { abrirTarea(null, sel); }
     else if (i === 'nsim-clr') { simNotas = {}; pintar(); }
@@ -448,6 +567,14 @@
     }
     else if (t.dataset.dd) { var v = Math.round(parseFloat(String(t.value).replace(',', '.'))); S.dias[t.dataset.dd] = isNaN(v) ? 0 : Math.max(0, Math.min(60, v)); t.value = S.dias[t.dataset.dd]; guardar(); programar(); }
     else if (i === 'avisos') { S.avisos = t.checked; guardar(); programar(); }
+    else if (i === 'pomo-task') { pTaskId = t.value; }
+    else if (i === 'pauto') { S.pomo.autoBrk = t.checked; guardar(); }
+    else if (t.dataset.pm) {
+      var vp = Math.max(1, Math.min(180, Math.round(parseFloat(t.value)) || 1));
+      S.pomo[t.dataset.pm] = vp; t.value = vp;
+      if (!pRun && pMode === t.dataset.pm) pRem = vp * 60;
+      guardar();
+    }
     else if (i === 'tono') { S.tono = t.value; guardar(); programar(); }
     else if (i === 'shiny') { S.shiny = t.checked; guardar(); }
     else if (t.dataset.um) {
@@ -503,6 +630,16 @@
     }
     sel = f; ver = f.slice(0, 7); hoja.hidden = true; cambio();
   });
-  document.addEventListener('visibilitychange', function () { if (!document.hidden) { if (hoja.hidden && hoja2.hidden && tab !== 'ajustes') pintar(); programar(); } });
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      if (pRun) {
+        var rLeft = Math.ceil((pEnd - Date.now()) / 1000);
+        if (rLeft <= 0) pFinish();
+        else { pRem = rLeft; pUpdateDom(); }
+      }
+      if (hoja.hidden && hoja2.hidden && tab !== 'ajustes') pintar();
+      programar();
+    }
+  });
   guardar(); pintar(); programar();
 })();
