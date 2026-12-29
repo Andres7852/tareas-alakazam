@@ -29,7 +29,7 @@
   }
   var S = cargar(), tab = 'tareas', ver = hoy().slice(0, 7), sel = hoy(), cola = Promise.resolve(), edC = null, aj = null, nm = null, nedit = null, fTar = 'all', simNotas = {};
   var pMode = 'work', pRun = false, pEnd = 0, pRem = S.pomo.work * 60, pTaskId = '', pCycle = 1, pTick = null;
-  function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) {} }
+  function guardar() { try { localStorage.setItem(K, JSON.stringify(S)); } catch (e) { aviso('No se pudo guardar (almacenamiento lleno).'); } }
   function cambio() { guardar(); pintar(); programar(); }
   function sem() { return S.sems.filter(function (s) { return s.id === S.sem; })[0]; }
   function cls() { return S.clases.filter(function (c) { return c.sem === S.sem; }); }
@@ -426,9 +426,10 @@
 
   function importarTexto(t) {
     try {
+      if (String(t || '').length > 500000) throw 0;
       var o = JSON.parse(t);
-      if (!o.tareas) throw 0;
-      localStorage.setItem(K, t);
+      if (!o || typeof o !== 'object' || !Array.isArray(o.tareas)) throw 0;
+      localStorage.setItem(K, JSON.stringify(o));
       S = cargar();
       cambio();
       aviso('Copia restaurada');
@@ -445,8 +446,8 @@
     else if (i === 'grest') { var txt = $('rtxt').value.trim(); hoja2.hidden = true; if (txt) importarTexto(txt); }
     else if (i === 'gn') {
       var nom = $('n1').value.trim(), peso = nnum($('n2').value), nota = $('n3').value.trim() === '' ? null : nnum($('n3').value);
-      if (!nom || peso == null || peso <= 0 || peso > 100) { alert('Escribe el nombre y un porcentaje entre 0 y 100.'); return; }
-      if ($('n3').value.trim() !== '' && (nota == null || nota < 0 || nota > S.nc.max)) { alert('La nota debe estar entre 0 y ' + f2(S.nc.max) + '.'); return; }
+      if (!nom || peso == null || peso <= 0 || peso > 100) { aviso('Escribe el nombre y un porcentaje entre 0 y 100.'); return; }
+      if ($('n3').value.trim() !== '' && (nota == null || nota < 0 || nota > S.nc.max)) { aviso('La nota debe estar entre 0 y ' + f2(S.nc.max) + '.'); return; }
       var L = comps(nm).slice(), c = L.filter(function (x) { return x.id === nedit; })[0];
       if (c) { c.nombre = nom; c.peso = peso; c.nota = nota; } else L.push({ id: id(), nombre: nom, peso: peso, nota: nota });
       S.notas[nkey(nm)] = L; hoja2.hidden = true; guardar(); pintar();
@@ -630,6 +631,7 @@
     }
     sel = f; ver = f.slice(0, 7); hoja.hidden = true; cambio();
   });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { editTarId = null; hoja.hidden = true; hoja2.hidden = true; } });
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) {
       if (pRun) {
